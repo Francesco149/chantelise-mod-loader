@@ -69,7 +69,7 @@ pub const MOD_ENABLED_PREFIX: &str = "cml.enabled.";
 
 /// The `cml_loader.cfg` keys the Settings screen offers (their rows come from `loader.toml`); the rest stay in the
 /// full launcher.
-const HANDHELD_KEYS: &[&str] = &["display", "aspect", "fps", "vsync", "pace", "powersave", "bgmloop", "keepactive"];
+const HANDHELD_KEYS: &[&str] = &["display", "aspect", "fps", "vsync", "pace", "even", "powersave", "bgmloop", "keepactive"];
 
 /// A big full-width row button.
 fn row(ui: &mut egui::Ui, text: &str, sub: Option<&str>, accent: bool) -> egui::Response {
