@@ -1,12 +1,11 @@
 // core/input.h — the input layer: WndProc subclass (mouse, raw keys) + the pad-mask filter.
 //
-// Retail input = DirectInput8 keyboard + ≤4 pads, polled by 0x47b73c into the held mask
-// 0x73dddd0 (u16, player 2 at +42), OR-accumulated by the poll and cleared after each render;
-// sim_a 0x4536cb derives the edges (0x73dddd4 pressed, 0x73dddd6 auto-repeat) from it
-// (openrecet engine-quirks §89).  No mouse.  The loader:
-//   - subclasses the WndProc (hwnd 0x73dfc7c) for mouse move/buttons/wheel, raw mouse deltas while
+// Retail input = DirectInput 8 keyboard + ≤4 pads, polled by 0x465850 into the held word 0x9e6d7f8 (u16, player 2 at
+// +10), cleared at each poll's start; scene_update derives the edges (+4 pressed, +6 auto-repeat) from it
+// (chantelise-foss docs/engine/system.md "Input").  No mouse.  The loader:
+//   - subclasses the WndProc (hwnd 0x9e6f65c) for mouse move/buttons/wheel, raw mouse deltas while
 //     captured, and per-frame key state for keys the game ignores;  `keepactive=1` (cml_loader.cfg)
-//     hides deactivation so the game never pauses its loop (WM_ACTIVATE → 0x73dfca0);
+//     hides deactivation so the game never pauses its loop;
 //   - runs a pad filter on the poll's call site (post): real = the poll's mask; then
 //     mask = (real & ~consume) | inject.  consume/inject are ONE-SHOT: they apply to the next poll
 //     and reset, so a mod re-asserts them every tick it wants them (deterministic under lockstep).
@@ -18,6 +17,9 @@
 //   pad() -> real mask (last poll, pre-filter)     mask() -> the filtered mask the game got
 //   consume(bits)  inject(bits) (next poll only)   PAD = { R=1, L=2, U=4, D=8, A=0x10, … }
 //   gamepad() -> nil | {lx, ly, rx, ry, lt, rt, buttons, pressed, slot}  (XInput, API 1.18)   XPAD = { A=0x1000, … }
+//   map(vk, bits | 0)   a key or mouse button (1 L, 2 R, 4 M) works as these pad bits, in the poll itself (no tick lost)
+//   right_stick(on)     false = retail's own digital camera turning from the right stick is off (bindings stay)
+//   focused()           the game's window is in front
 //   block(vk, on)  while that key is down, the bits retail's own bindings give it are cut at the same poll
 #ifndef CML_INPUT_H
 #define CML_INPUT_H

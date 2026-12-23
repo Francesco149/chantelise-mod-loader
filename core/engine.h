@@ -55,6 +55,10 @@
 // ── input: one 10-byte record a player (held, last, pressed, repeat, timer) ──
 #define EN_HELD         0x9e6d7f8u    // u16 player 1; player 2 at +10
 #define EN_HELD_STRIDE  10
+#define EN_DINPUT       0x9e6f6a0u    // IDirectInput8A *
+#define EN_PADS         0x9e6f6a8u    // IDirectInputDevice8A *[4]: ours (core/pads.c)
+#define EN_NPADS        0x9e6f6b8u
+#define EN_JOYFORMAT    0x4d5fb4u     // c_dfDIJoystick2
 #define EN_BIND         0x9b27630u    // i16[4 rows][11]: up right down left, buttons 1..7 (chante.ini [option]); rows 0, 1 = player 1
 #define EN_BIND_COLS    11
 #define EN_BIND_KEYS    39            // values 1..39 = a key

@@ -5,6 +5,7 @@ Wine's winebus (SDL) maps it as XInput pad 0 and as a DirectInput joystick with 
 A B X Y LB RB Back Start L3 R3 = 0..9 — the same order Steam Input's virtual pad gets on the Deck.
 
   tools/pad/xpad.py serve FIFO        # creates the pad, then reads commands from FIFO (one per line) until `quit`
+  … serve FIFO --ds4                  # a DualShock 4's DirectInput layout instead; its sticks and triggers are 0..255
   echo 'press START 300' > FIFO       # hold a button N ms
   echo 'hold LB' > FIFO / 'release LB'
   echo 'axis RX 32767' > FIFO         # LX LY RX RY: -32768..32767 (evdev Y = down +); LT RT: 0..255; HX HY (d-pad) -1..1
@@ -24,6 +25,21 @@ BTN = {"A": e.BTN_SOUTH, "B": e.BTN_EAST, "X": e.BTN_NORTH, "Y": e.BTN_WEST, "LB
        "BACK": e.BTN_SELECT, "START": e.BTN_START, "GUIDE": e.BTN_MODE, "L3": e.BTN_THUMBL, "R3": e.BTN_THUMBR}
 AXIS = {"LX": e.ABS_X, "LY": e.ABS_Y, "RX": e.ABS_RX, "RY": e.ABS_RY, "LT": e.ABS_Z, "RT": e.ABS_RZ,
         "HX": e.ABS_HAT0X, "HY": e.ABS_HAT0Y}
+
+
+def make_ds4():
+    """The axes as Windows' DirectInput shows a DualShock 4: right stick on Z / RZ, triggers on RX / RY (resting at the
+    lower end).  Joystick-class buttons and an unknown id, so that neither SDL nor wine turns it into an Xbox pad."""
+    stick = AbsInfo(128, 0, 255, 0, 4, 0)
+    trig = AbsInfo(0, 0, 255, 0, 0, 0)
+    hat = AbsInfo(0, -1, 1, 0, 0, 0)
+    caps = {e.EV_KEY: list(range(e.BTN_TRIGGER, e.BTN_TRIGGER + 12)),
+            e.EV_ABS: [(e.ABS_X, stick), (e.ABS_Y, stick), (e.ABS_Z, stick), (e.ABS_RX, trig), (e.ABS_RY, trig),
+                       (e.ABS_RZ, stick), (e.ABS_HAT0X, hat), (e.ABS_HAT0Y, hat)]}
+    BTN.clear()
+    BTN.update({n: e.BTN_TRIGGER + i for i, n in enumerate(["X", "A", "B", "Y", "LB", "RB", "L2", "R2", "BACK", "START", "L3", "R3"])})
+    AXIS.update(RX=e.ABS_Z, RY=e.ABS_RZ, LT=e.ABS_RX, RT=e.ABS_RY)
+    return UInput(caps, name="Wireless Controller (test)", vendor=0x1209, product=0x0D54, version=0x111, bustype=e.BUS_USB)
 
 
 def make():
@@ -59,12 +75,14 @@ def run(pad, line):
 
 
 def main():
-    if len(sys.argv) != 3 or sys.argv[1] != "serve":
+    ds4 = "--ds4" in sys.argv
+    argv = [a for a in sys.argv if a != "--ds4"]
+    if len(argv) != 3 or argv[1] != "serve":
         sys.exit(__doc__)
-    fifo = sys.argv[2]
+    fifo = argv[2]
     if not os.path.exists(fifo):
         os.mkfifo(fifo)
-    with make() as pad:
+    with (make_ds4() if ds4 else make()) as pad:
         print(f"xpad: {pad.device.path} up, reading {fifo}", flush=True)
         alive = True
         while alive:

@@ -8,8 +8,10 @@
 #include "mem.h"
 #include "loader_internal.h"
 #include "overlay.h"
+#include "pads.h"
 
 #include <windows.h>
+#include <dbt.h>
 #include <string.h>
 #include <math.h>
 
@@ -28,6 +30,8 @@ static int g_mx, g_my, g_mbtn, g_acc_dx, g_acc_dy, g_acc_wheel, g_dx, g_dy, g_wh
 static uint16_t g_real, g_final, g_consume, g_inject;
 static uint8_t  g_block[256];   // keys whose retail bindings are cut at the poll while held (mod.input.block)
 static int      g_nblock;
+static uint16_t g_map[256];     // vk → pad bits, applied at the poll itself (mod.input.map)
+static int      g_nmap;
 
 // retail's bindings (chante.ini padRC): rows 0 and 1 are player 1's; a value 1..39 is a keyboard key; column → mask bit
 static const uint16_t SLOTBIT[EN_BIND_COLS] = { 0x4, 0x1, 0x8, 0x2, 0x10, 0x20, 0x40, 0x80, 0x100, 0x200, 0x400 };
@@ -43,6 +47,18 @@ static uint16_t blocked_bits(void) {
                 int16_t b = *(volatile int16_t *)(uintptr_t)(EN_BIND + 2 * (EN_BIND_COLS * c + k));
                 if (b >= 1 && b <= EN_BIND_KEYS && *(volatile uint8_t *)(uintptr_t)(EN_DIK + b) == scan) bits |= SLOTBIT[k];
             }
+    }
+    return bits;
+}
+
+// mod.input.map: the bits of the mapped keys / mouse buttons held now, or tapped since the last poll
+static uint16_t mapped_bits(void) {
+    if (!g_nmap || GetForegroundWindow() != g_hwnd) return 0;
+    uint16_t bits = 0;
+    for (int vk = 1; vk < 256; vk++) {
+        if (!g_map[vk]) continue;
+        int down = vk == VK_LBUTTON ? g_mbtn & 1 : vk == VK_RBUTTON ? g_mbtn & 2 : vk == VK_MBUTTON ? g_mbtn & 4 : g_down[vk];
+        if (down || g_pressed[vk]) bits |= g_map[vk];
     }
     return bits;
 }
@@ -93,10 +109,14 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         break;
     }
+    case WM_SYSCOMMAND:   // Alt alone opens the (empty) window menu and stops the game's loop: Alt is a key here
+        if ((w & 0xfff0) == SC_KEYMENU && !l) return 0;
+        break;
     case WM_ACTIVATE:
         if (g_keepactive && LOWORD(w) == WA_INACTIVE) w = MAKEWPARAM(WA_ACTIVE, 0);
         if (g_captured && LOWORD(w) == WA_INACTIVE) clip_to_client(0);
         break;
+    case WM_DEVICECHANGE: pads_device_change(); break;
     case WM_ACTIVATEAPP:
         if (g_keepactive && !w) w = TRUE;
         break;
@@ -127,6 +147,7 @@ static int poll_pre(uint32_t *regs, void *u) {
         regs[CML_R_EAX] = 0;
         return 1;
     }
+    pads_before_poll();
     return 0;
 }
 static void poll_post(uint32_t *regs, void *u) {
@@ -137,6 +158,8 @@ static void poll_post(uint32_t *regs, void *u) {
     // from the tick would land one poll late — the first press of W would still open retail's pause menu)
     uint16_t bb = blocked_bits();
     if (bb) { g_real &= (uint16_t)~bb; EN_U16(EN_HELD) = g_real; }
+    uint16_t mb = mapped_bits();
+    if (mb) { g_real |= mb; EN_U16(EN_HELD) = g_real; }
     ls_record_mask(g_real);
     if (overlay_wants_keys()) g_consume = 0xffff;   // typing into the dev overlay doesn't drive the game
     uint16_t f = (uint16_t)((g_real & ~g_consume) | g_inject);
@@ -154,6 +177,10 @@ int input_bringup(void) {
     g_hwnd = (HWND)(uintptr_t)*(volatile uint32_t *)EN_HWND;
     if (!g_hwnd || !IsWindow(g_hwnd)) { ml_log("[input] no game window yet — WndProc not subclassed"); return 0; }
     g_orig = (WNDPROC)(LONG_PTR)SetWindowLongA(g_hwnd, GWL_WNDPROC, (LONG)(LONG_PTR)wndproc);
+    static const GUID HID = { 0x4d1e55b2, 0xf16f, 0x11cf, { 0x88, 0xcb, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30 } };
+    DEV_BROADCAST_DEVICEINTERFACE_A nf; memset(&nf, 0, sizeof nf);
+    nf.dbcc_size = sizeof nf; nf.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE; nf.dbcc_classguid = HID;
+    RegisterDeviceNotificationA(g_hwnd, &nf, DEVICE_NOTIFY_WINDOW_HANDLE);   // pads plugged in later (core/pads.c)
     ml_log("[input] WndProc subclassed (hwnd %p), poll site 0x%08x, keepactive=%d", (void *)g_hwnd, (unsigned)g_site, g_keepactive);
     return 1;
 }
@@ -195,6 +222,13 @@ static int l_block(lua_State *L) {
     if (vk > 0 && vk < 256 && g_block[vk] != (uint8_t)on) { g_block[vk] = (uint8_t)on; g_nblock += on ? 1 : -1; }
     return 0;
 }
+static int l_map(lua_State *L) {
+    int vk = (int)luaL_checkinteger(L, 1), bits = (int)luaL_optinteger(L, 2, 0) & 0x7ff;
+    if (vk > 0 && vk < 256 && g_map[vk] != bits) { g_nmap += (bits != 0) - (g_map[vk] != 0); g_map[vk] = (uint16_t)bits; }
+    return 0;
+}
+static int l_right_stick(lua_State *L) { if (!lua_isnoneornil(L, 1)) pads_right_stick(lua_toboolean(L, 1)); lua_pushboolean(L, pads_right_stick_on()); return 1; }
+static int l_focused(lua_State *L) { lua_pushboolean(L, g_hwnd && GetForegroundWindow() == g_hwnd); return 1; }
 static int l_pad(lua_State *L)     { lua_pushinteger(L, g_real); return 1; }
 static int l_mask(lua_State *L)    { lua_pushinteger(L, g_final); return 1; }
 static int l_consume(lua_State *L) { input_consume((uint16_t)luaL_checkinteger(L, 1)); return 0; }
@@ -259,8 +293,21 @@ static double trig(int v) { return v <= 30 ? 0 : (v - 30) / 225.0; }
 // (went down this tick; bits = mod.input.XPAD), slot}
 static int l_gamepad(lua_State *L) {
     xinput_poll();
-    if (!g_xok) { lua_pushnil(L); return 1; }
-    lua_createtable(L, 0, 9);
+    if (!g_xok) {                                     // no XInput pad: a DualShock & co. through DirectInput (core/pads.c)
+        static unsigned tick = ~0u; static WORD prev, pressed;
+        pad_state p;
+        if (!pads_get(&p)) { lua_pushnil(L); return 1; }
+        if (tick != g_tick) { tick = g_tick; pressed = (WORD)(p.buttons & ~prev); prev = p.buttons; }
+        const struct { const char *n; double v; } F[] = { { "lx", p.lx }, { "ly", p.ly }, { "rx", p.rx }, { "ry", p.ry }, { "lt", p.lt }, { "rt", p.rt } };
+        lua_createtable(L, 0, 10);
+        for (unsigned i = 0; i < 6; i++) { lua_pushnumber(L, F[i].v); lua_setfield(L, -2, F[i].n); }
+        lua_pushinteger(L, p.buttons); lua_setfield(L, -2, "buttons");
+        lua_pushinteger(L, pressed); lua_setfield(L, -2, "pressed");
+        lua_pushinteger(L, p.slot); lua_setfield(L, -2, "slot");
+        lua_pushstring(L, "dinput"); lua_setfield(L, -2, "api");
+        return 1;
+    }
+    lua_createtable(L, 0, 10);
     stick(L, g_xpad.lx, g_xpad.ly, 7849, "lx", "ly");
     stick(L, g_xpad.rx, g_xpad.ry, 8689, "rx", "ry");
     lua_pushnumber(L, trig(g_xpad.lt)); lua_setfield(L, -2, "lt");
@@ -268,6 +315,12 @@ static int l_gamepad(lua_State *L) {
     lua_pushinteger(L, g_xpad.buttons); lua_setfield(L, -2, "buttons");
     lua_pushinteger(L, g_xpressed); lua_setfield(L, -2, "pressed");
     lua_pushinteger(L, g_xslot); lua_setfield(L, -2, "slot");
+    lua_pushstring(L, "xinput"); lua_setfield(L, -2, "api");
+    return 1;
+}
+static int l_pads(lua_State *L) {                     // pads() -> { [slot] = "name (vid:pid), axes …, right stick on …" }
+    lua_newtable(L);
+    for (int i = 0; i < 4; i++) if (pads_describe(i)) { lua_pushstring(L, pads_describe(i)); lua_rawseti(L, -2, i); }
     return 1;
 }
 
@@ -284,6 +337,10 @@ void input_install_lua(lua_State *L) {
     lua_pushcfunction(L, l_consume); lua_setfield(L, -2, "consume");
     lua_pushcfunction(L, l_inject);  lua_setfield(L, -2, "inject");
     lua_pushcfunction(L, l_block);   lua_setfield(L, -2, "block");
+    lua_pushcfunction(L, l_pads);    lua_setfield(L, -2, "pads");
+    lua_pushcfunction(L, l_map);     lua_setfield(L, -2, "map");
+    lua_pushcfunction(L, l_right_stick); lua_setfield(L, -2, "right_stick");
+    lua_pushcfunction(L, l_focused); lua_setfield(L, -2, "focused");
     lua_pushcfunction(L, l_gamepad); lua_setfield(L, -2, "gamepad");
     static const struct { const char *n; int v; } XPAD[] = {
         { "UP", 0x1 }, { "DOWN", 0x2 }, { "LEFT", 0x4 }, { "RIGHT", 0x8 }, { "START", 0x10 }, { "BACK", 0x20 },
@@ -294,7 +351,7 @@ void input_install_lua(lua_State *L) {
     lua_setfield(L, -2, "XPAD");
     static const struct { const char *n; int v; } PAD[] = {
         { "R", 0x1 }, { "L", 0x2 }, { "U", 0x4 }, { "D", 0x8 }, { "A", 0x10 }, { "B", 0x20 }, { "C", 0x40 },
-        { "X", 0x80 }, { "Y", 0x100 }, { "S1", 0x200 }, { "S2", 0x400 }, { "S3", 0x800 }, { "S4", 0x1000 }, { "S5", 0x2000 } };
+        { "X", 0x80 }, { "Y", 0x100 }, { "ATTACK", 0x10 }, { "JUMP", 0x20 }, { "MAGIC", 0x40 }, { "CAMERA", 0x80 }, { "PAUSE", 0x100 }, { "S1", 0x200 }, { "S2", 0x400 }, { "S3", 0x800 }, { "S4", 0x1000 }, { "S5", 0x2000 } };
     lua_newtable(L);
     for (unsigned i = 0; i < sizeof PAD / sizeof PAD[0]; i++) { lua_pushinteger(L, PAD[i].v); lua_setfield(L, -2, PAD[i].n); }
     lua_setfield(L, -2, "PAD");

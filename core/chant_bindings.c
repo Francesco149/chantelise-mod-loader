@@ -55,13 +55,19 @@ static void build(lua_State *L, const char *id) {
     store_push_module(L); lua_setfield(L, -2, "store");
     assets_push_lua(L); lua_setfield(L, -2, "assets");    // sprites: sheet replacement + reload
     exec_push_on_ev(L, EXEC_EV_TICK); lua_setfield(L, -2, "on_tick");
+    exec_push_on_ev(L, EXEC_EV_PRESENT); lua_setfield(L, -2, "on_present");
+    exec_push_on_render(L); lua_setfield(L, -2, "on_render");
     if (lua_pcall(L, 7, 1, 0) != 0) { ml_log("[game] binding %s failed: %s", id, lua_tostring(L, -1)); lua_pop(L, 1); lua_newtable(L); }
 }
 static void inst_scene(lua_State *L) { build(L, "scene"); }
+static void inst_camera(lua_State *L) { build(L, "camera"); }
+static void inst_heroine(lua_State *L) { build(L, "heroine"); }
 
 void chant_bindings_register(void) {
     static const gb_def D[] = {
         { "scene", "scene id 0x9b27284, loader threads", inst_scene, 1 },
+        { "camera", "heading, drawn view, field of view, lock-on, rays", inst_camera, 1 },
+        { "heroine", "her record 0x9c48b88 (read)", inst_heroine, 1 },
     };
     for (unsigned i = 0; i < sizeof D / sizeof D[0]; i++) gb_register(&D[i]);
 }

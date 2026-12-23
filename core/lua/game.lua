@@ -12,4 +12,7 @@ function B.scene(mem)
   return M
 end
 
+function B.camera() return {} end
+function B.heroine() return {} end
+
 return B
