@@ -44,12 +44,20 @@ static double g_prev_block;                      // the last real Present's bloc
 // probe (auto, capped): every PROBE_EVERY ms present probe_len() ticks in a row.  At cap = the display, the queue
 // fills and the Presents block on a grid of 1000/cap; on a faster display they don't block, or block on a finer grid.
 // (Presents issued just before a vblank at cap = display don't block either, so "no blocking" alone can't tell.)
+// A probe costs its own length in slow motion (40 Hz: ten ticks at 25 ms, seen as a hitch), so one runs only when the
+// Presents behave differently than after the last probe that confirmed the cap: the share of them that return at once
+// or off the refresh grid moved by a quarter, or fewer / more frames are shown than the cap says, for two windows; and as a
+// fallback every PROBE_IDLE ms.
 #define PROBE_EVERY 8000.0
+#define PROBE_IDLE  120000.0
 // enough Presents to overfill the swapchain queue (~2 frames, measured) at the cap's rate: 10 at 40 Hz, 32 at 55
 static int probe_len(void) { return g_cap >= 59 ? 60 : (int)ceil(2.5 / (1.0 - g_cap / 60.0)) + 2; }
 static double g_probe_t, g_probe_max, g_probe_last, g_probe_minint;
-static int    g_probe_left;
+static int    g_probe_left, g_probe_ok;          // … ; one confirmed this cap
 static unsigned long long g_probes;
+static int    g_win_odd;                         // Presents of the window that returned at once or off the grid
+static double g_odd, g_odd_ref = -1;             // their share in the last window; … after the last confirming probe
+static int    g_odd_n, g_probe_due;              // windows in a row away from it; a probe is wanted
 #define TRN 256                                  // per game Present: now, nominal t, next vblank, decision, block
 static struct { double now, t, nv; float block; char d; } g_tr[TRN];
 static unsigned g_ntr;
@@ -84,6 +92,7 @@ static void set_cap(int hz, const char *why) {
     g_cap = hz;
     g_target = 0;
     g_probe_left = 0; g_probe_t = qpc_ms();
+    g_odd_ref = -1; g_odd_n = g_probe_due = g_probe_ok = 0;
     if (hz) g_caps++; else g_uncaps++;
 }
 
@@ -156,6 +165,12 @@ static void window_end(double now) {
     g_last_ticks = (int)floor(g_win_ticks / secs + 0.5);
     g_last_presents = (int)floor(g_win_presents / secs + 0.5);
     g_last_block = g_win_block / secs;
+    if (g_cap && !g_probe_left && now - g_probe_t >= 1500.0 && g_win_presents >= 10) {   // a window without a probe in it
+        g_odd = (double)g_win_odd / g_win_presents;
+        if (g_odd_ref < 0) g_odd_ref = g_odd;
+        else if (fabs(g_odd - g_odd_ref) > 0.25 || abs(g_last_presents - g_cap) > 2) { if (++g_odd_n >= 2) g_probe_due = 1; }
+        else g_odd_n = 0;
+    }
     int hz = 0;
     for (int i = 0; i < NB; i++)
         if (g_hist[i] >= 3) {   // the shortest interval with 3+ samples = one refresh; its mean over i-1..i+1
@@ -181,7 +196,7 @@ static void window_end(double now) {
         }
     }
     memset(g_hist, 0, sizeof g_hist); memset(g_hsum, 0, sizeof g_hsum);
-    g_win_t0 = now; g_win_ticks = g_win_presents = g_win_blocking = 0; g_win_block = 0;
+    g_win_t0 = now; g_win_ticks = g_win_presents = g_win_blocking = g_win_odd = 0; g_win_block = 0;
 }
 
 // Capped: show this tick's frame only if it is the last tick before the next vblank that has no frame yet.  Its
@@ -210,7 +225,9 @@ int pace_skip_present(void) {
     double nv = g_phase + ceil((now + 0.5 - g_phase) / P) * P;       // the next vblank (from now: one already past
                                                                      // the nominal time can't take a frame)
     if (g_probe_left > 0) return 0;                                  // probing: every tick presents
-    if (g_mode == P_AUTO && now - g_probe_t >= PROBE_EVERY) {
+    // the first probe soon after a new cap (the rate just measured may have been a load's), then on suspicion
+    if (g_mode == P_AUTO && now - g_probe_t >= (g_probe_due || !g_probe_ok ? PROBE_EVERY / (g_probe_due ? 4 : 1) : PROBE_IDLE)) {
+        g_probe_due = 0;
         g_probe_left = probe_len(); g_probe_max = 0; g_probe_last = 0; g_probe_minint = 1e9; g_probes++;
         return 0;
     }
@@ -241,9 +258,11 @@ void pace_present_done(double ms) {
             if (g_probe_max < 1.5) set_cap(0, "auto: probe, Presents on every tick did not block");
             else if (phz >= 58) set_cap(0, "auto: probe, the display refreshes at 60+");
             else if (phz > g_cap + 1) set_cap(phz, "auto: probe, the display refreshes faster than the cap");
+            else if (phz >= 20 && phz < g_cap - 1) set_cap(phz, "auto: probe, the display refreshes slower than the cap");
+            else { g_probe_ok = 1; g_odd_ref = -1; g_odd_n = 0; }   // confirmed: the next clean window is the reference
         }
     }
-    if (ms < 1.5) return;                       // returned at once: no vblank information
+    if (ms < 1.5) { g_win_odd++; return; }      // returned at once: no vblank information
     g_win_blocking++;
     if (g_last_ret > 0) {
         double iv = now - g_last_ret;
@@ -253,6 +272,7 @@ void pace_present_done(double ms) {
     double P = g_cap ? cap_period() : (g_period > 0 ? g_period : 1000.0 / 60);
     if (!g_phase_ok) { g_phase = now; g_phase_ok = 1; return; }
     double pred = g_phase + floor((now - g_phase) / P + 0.5) * P, err = now - pred;
+    if (fabs(err) > 2.0) g_win_odd++;
     if (fabs(err) > P * 0.25) g_phase = now; else g_phase = pred + err * 0.1;
 }
 
@@ -263,7 +283,7 @@ static int l_pace(lua_State *L) {
     lua_pushstring(L, g_mode == P_AUTO ? "auto" : g_mode == P_OFF ? "off" : "fixed"); lua_setfield(L, -2, "mode");
     N("cap", g_cap); N("fixed", g_fixed); N("ticks", g_last_ticks); N("presents", g_last_presents);
     N("block_ms", g_last_block); N("display_hz", g_last_hz); N("period", g_period); N("uncaps", g_uncaps);
-    N("caps", g_caps); N("skipped", g_skipped); N("slept_ms", g_slept_ms); N("probes", g_probes);
+    N("caps", g_caps); N("skipped", g_skipped); N("slept_ms", g_slept_ms); N("probes", g_probes); N("odd", g_odd); N("odd_ref", g_odd_ref);
     lua_pushboolean(L, g_powersave); lua_setfield(L, -2, "powersave");
     lua_pushboolean(L, g_hooked); lua_setfield(L, -2, "hooked");
 #undef N
