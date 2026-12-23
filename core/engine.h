@@ -79,6 +79,7 @@
 #define EN_READ_ASSET   0x45e2e0u     // void __cdecl (int group, int *rec {tex, w, h, group}, const char *name, int w, int h)
 #define EN_TEXTURE_LOAD 0x45e4b0u     // void __cdecl (int *rec, const char *name): a model's / the ground's texture
 #define EN_TEX_FREE     0x45e260u     // __cdecl (tex): Release + unlink
+#define EN_FORMDATA     0x9ab1efcu    // uint8_t *: bmp/chr/formdata.bin as read at boot (which 8x8 tile of a packed sprite sheet goes where)
 #define EN_TEX_TABLE    0x9e0cf38u    // the live records; full = a message box
 #define EN_NTEX_TABLE   160
 #define EN_D3DX_TEXMEM  0x49459bu     // D3DXCreateTextureFromFileInMemoryEx, static D3DX8, stdcall, 15 args

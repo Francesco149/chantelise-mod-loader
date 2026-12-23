@@ -125,9 +125,74 @@ int *assets_slot(const char *path) {
 
 // ---- recolour sets (mod.assets.recolor) -----------------------------------------------------------------------
 #define NSETS 8
-typedef struct { char id[48]; rr_rules *rules; rr_target t[RR_MAX_REGIONS]; } rset_t;
+// The segmentation of a picture ("plan") is the dear part (20..150 ms); it depends on the picture only, so it is kept: another
+// colour or the next visit of the same scene costs the cheap half (2..30 ms).  Oldest out over PLAN_BYTES.
+#define NPLAN 40
+#define PLAN_BYTES (16u << 20)
+typedef struct { char path[88]; size_t n; uint32_t sum; rr_plan *plan; unsigned used; } plan_t;
+typedef struct { char id[48]; rr_rules *rules; rr_target t[RR_MAX_REGIONS]; plan_t plan[NPLAN]; } rset_t;
 static rset_t g_sets[NSETS];
-static unsigned g_transforms, g_transform_ms;
+static unsigned g_transforms, g_transform_ms, g_plans, g_plan_clock;
+static size_t g_plan_bytes;
+
+static double now_ms(void) {
+    LARGE_INTEGER f, c;
+    QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c);
+    return (double)c.QuadPart * 1000.0 / (double)f.QuadPart;
+}
+static uint32_t sum32(const uint8_t *b, size_t n) {   // of a sample: tells a replaced picture from the one planned
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i += 61) { h ^= b[i]; h *= 16777619u; }
+    return h;
+}
+static void plan_drop(plan_t *p) {
+    if (!p->plan) return;
+    g_plan_bytes -= rr_plan_bytes(p->plan); g_plans--;
+    rr_plan_free(p->plan);
+    memset(p, 0, sizeof *p);
+}
+// formdata.bin in retail's memory (read at boot, before any picture) and how much of it is readable
+static const uint8_t *formdata(size_t *n) {
+    const uint8_t *f = *(const uint8_t *const *)EN_FORMDATA;
+    MEMORY_BASIC_INFORMATION m;
+    *n = 0;
+    if (!f || !VirtualQuery(f, &m, sizeof m) || m.State != MEM_COMMIT || (m.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return NULL;
+    *n = (size_t)((const uint8_t *)m.BaseAddress + m.RegionSize - f);
+    return f;
+}
+// caller holds g_cs
+static const rr_plan *plan_get(rset_t *q, int im, const char *path, const uint8_t *file, size_t n, const uint8_t *rgba, int w, int h, int *made) {
+    uint32_t sum = sum32(file, n);
+    plan_t *slot = NULL;
+    *made = 0;
+    for (int i = 0; i < NPLAN; i++) {
+        plan_t *p = &q->plan[i];
+        if (p->plan && !strcmp(p->path, path)) {
+            if (p->n == n && p->sum == sum) { p->used = ++g_plan_clock; return p->plan; }
+            plan_drop(p);
+        }
+        if (!slot || (slot->plan && (!p->plan || p->used < slot->used))) slot = p;
+    }
+    size_t nf;
+    const uint8_t *form = formdata(&nf);
+    rr_plan *pl = rr_plan_make(q->rules, im, rgba, w, h, form, nf);
+    if (!pl) return NULL;
+    *made = 1;
+    plan_drop(slot);
+    snprintf(slot->path, sizeof slot->path, "%s", path);
+    slot->n = n; slot->sum = sum; slot->plan = pl; slot->used = ++g_plan_clock;
+    g_plan_bytes += rr_plan_bytes(pl); g_plans++;
+    while (g_plan_bytes > PLAN_BYTES) {
+        plan_t *old = NULL;
+        for (int s = 0; s < NSETS; s++) for (int i = 0; i < NPLAN; i++) {
+            plan_t *p = &g_sets[s].plan[i];
+            if (p->plan && p != slot && (!old || p->used < old->used)) old = p;
+        }
+        if (!old) break;
+        plan_drop(old);
+    }
+    return pl;
+}
 
 // called on the loading thread with the file bytes; returns a new buffer (caller frees) or NULL = untouched
 static uint8_t *transform(const char *path, const void *src, size_t n, size_t *out_n) {
@@ -141,24 +206,26 @@ static uint8_t *transform(const char *path, const void *src, size_t n, size_t *o
         int on = 0;
         for (int g = 0; g < rr_regions(q->rules); g++) on |= q->t[g].on;
         if (!on) continue;                       // every region Original: the untouched bytes
-        DWORD t0 = GetTickCount();
+        double t0 = now_ms();
         int w, h, kind;
         const uint8_t *cur = out ? out : (const uint8_t *)src;
         size_t curn = out ? *out_n : n;
         uint8_t *rgba = img_decode(cur, curn, &w, &h, &kind);
         if (!rgba) { ml_log("[assets] recolor %s: %s not a TGA / BMP it can read", q->id, path); continue; }
-        uint8_t *seg = malloc((size_t)w * h), *wt = malloc((size_t)w * h);
-        if (seg && wt) {
-            rr_segment(q->rules, im, rgba, w, h, seg, wt);
-            if (rr_apply(q->rules, seg, wt, rgba, w, h, q->t)) {
-                size_t nn = 0;
-                uint8_t *enc = img_encode(rgba, w, h, kind, &nn);
-                if (enc) { free(out); out = enc; *out_n = nn; }
-            }
+        int made;
+        double t1 = now_ms();
+        const rr_plan *pl = plan_get(q, im, path, cur, curn, rgba, w, h, &made);
+        double t2 = now_ms();
+        if (pl && rr_plan_apply(q->rules, pl, rgba, q->t)) {
+            size_t nn = 0;
+            uint8_t *enc = img_encode(rgba, w, h, kind, &nn);
+            if (enc) { free(out); out = enc; *out_n = nn; }
         }
-        free(seg); free(wt); free(rgba);
+        free(rgba);
+        double t3 = now_ms();
         g_transforms++;
-        g_transform_ms += GetTickCount() - t0;
+        g_transform_ms += (unsigned)(t3 - t0 + 0.5);
+        if (made) ml_log("[assets] recolor %s: %s %dx%d: read %.0f + segment %.0f + colour %.0f ms", q->id, path, w, h, t1 - t0, t2 - t1, t3 - t2);
     }
     LeaveCriticalSection(&g_cs);
     return out;
@@ -400,6 +467,7 @@ static int l_recolor(lua_State *L) {
     EnterCriticalSection(&g_cs);
     rset_t *q = set_find(id, 1);
     if (!q) { LeaveCriticalSection(&g_cs); rr_free(r); lua_pushnil(L); lua_pushstring(L, "too many recolour sets"); return 2; }
+    for (int i = 0; i < NPLAN; i++) plan_drop(&q->plan[i]);
     rr_free(q->rules);
     memset(q, 0, sizeof *q);
     snprintf(q->id, sizeof q->id, "%s", id);
@@ -683,12 +751,14 @@ static int l_replaced(lua_State *L) {
     LeaveCriticalSection(&g_cs);
     return 1;
 }
-// mod.assets.stats() → {textures, transforms, transform_ms}
+// mod.assets.stats() → {textures, transforms, transform_ms, plans, plan_bytes}
 static int l_stats(lua_State *L) {
     lua_newtable(L);
     lua_pushinteger(L, g_count);        lua_setfield(L, -2, "textures");
     lua_pushinteger(L, g_transforms);   lua_setfield(L, -2, "transforms");
     lua_pushinteger(L, g_transform_ms); lua_setfield(L, -2, "transform_ms");
+    lua_pushinteger(L, g_plans);        lua_setfield(L, -2, "plans");
+    lua_pushinteger(L, (lua_Integer)g_plan_bytes); lua_setfield(L, -2, "plan_bytes");
     return 1;
 }
 void assets_push_lua(lua_State *L) {
