@@ -47,6 +47,12 @@ a real DualShock and a real mouse by hand.
 - [M] `tools/registry/notes.json` (versions, notes, `_default` = the mods a first setup turns on) -> `registry.json`; authors the same in every `mod.toml`.
 - A save made with all mods on loads in the vanilla exe. Windows: `tools/win_install.py`, `win_launcher.py`, `win_steam.py` ported, not yet run.
 
+## Piece T (2026-12-23): done
+`mod.game.places` (`core/lua/places.lua`, MOD-FORMAT) + mod `guide` ([M] `docs/mods/guide.md`): chest mark and hint panel anchored with the map, Guide page in the
+pause menu. Test `tests/lua/guide.lua`; `cml det leg-16-palace --mods guide` identical. All 40 conditions seen to raise their chest under wine (state set by the dev
+server). Core touch: `ui` pages have `select`. Open: hairline seams at some `ui.panel` sizes in scaled modes; chantelise-foss replays drift under the loader after some
+thousand frames; the mods registry has no `tools/registry/notes.json` yet (`_default` should name `guide`).
+
 ## Human queue
 - Camera by hand: a DualShock without Steam Input (no spin, stick turns, plug it in while playing); mouse speed on a real mouse; stick speed; one locked boss; is "Follow Her" wanted on by default?
 - Quality of life by hand: five beeps the right length for the low-health alarm (nobody has heard it: tests are muted)? Die to a boss, Yes, then No. A few fights with

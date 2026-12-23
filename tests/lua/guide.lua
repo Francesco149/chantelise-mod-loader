@@ -90,6 +90,22 @@ local co = coroutine.create(function()
   check('nudge only: one step', guide.panel == nil)
   cfg.set('hints', 'all')
 
+  -- every answer fits under the map and above the row of stones, with the longest live lines a panel can have
+  local worst, which = 0, 0
+  local kinds = {}
+  for _, st in ipairs(P.list()) do kinds[#kinds + 1] = st.kind end
+  local W2 = 372 - 36
+  for _, k in ipairs(kinds) do
+    local h = guide.texts.places[k]
+    local n = #ui.wrap(h.solution, W2, 0.85) + (guide.texts.rod[k] and #ui.wrap(guide.texts.ui.rod, W2, 0.85) or 0)
+    local longest = 0
+    for _, s in pairs(guide.texts.progress.failed) do longest = math.max(longest, #ui.wrap(s, W2, 0.85)) end
+    n = n + math.max(2, longest)
+    if n > worst then worst, which = n, k end
+  end
+  local bottom = 158 + 60 + 21 * worst
+  check('the tallest answer ends above y 390', bottom <= 390, ('kind %d: %d lines, bottom %d'):format(which, worst, bottom))
+
   -- the page in the pause menu
   press(PAD.PAUSE); wait(function() return I(0x9b27284) == 9 end); frames(30)
   local hub

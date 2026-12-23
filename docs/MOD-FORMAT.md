@@ -197,3 +197,28 @@ Setters take nil / false for "as the game does it"; a hook does nothing until a 
 | `mod.game.rules` | `damage(f)`, `low_health(fn(nth) → false = silent)`, `low()`, `beats([n])` |
 | `mod.game.save` | `slot()`, `info([i])` {empty, ticks, health, money}, `on_write(fn(slot))` before save.dat is written, `write()` (the pause menu's Save; false where it refuses), `reload()` (title only) |
 | `mod.game.text` | `on_bubble(fn(text) → text)`, `button(action 1..7 [, pad])` → the bound key's or pad button's name |
+
+## mod.game.places (core/lua/places.lua) ✅ tests/lua/guide.lua
+Every place with a hidden chest (40: the plains, six of seven stages per ruin plus the hidden seventh, four forest stages), in the world map's order. Reads only.
+A kind is the game's place number. Conditions and counters: `../chantelise-foss/docs/engine/maps.md` "All kinds".
+
+| call | what |
+|---|---|
+| `areas()` | `{ {id, name, open, taken, total, stages = {kind…}}, … }`: plains terran ignan aquan zephyran palace forest |
+| `list()`, `stage(kind)` | `{kind, name, area, index, secret, boss, open, listed (the world map shows it), through, beaten, chest, best (ticks or nil), here}`; nil for a kind without a chest |
+| `total()` | chests taken, chests in all |
+| `here()` | the kind she stands in (field, or the pause menu over it); nil elsewhere and in the Survival Dungeon |
+| `chest([kind])` | `'none'`, `'hidden'`, `'appeared'`, `'taken'`, `'missed'` (it rose and the place was left: not again before the world map, the town or a restart) |
+| `story()` | the main story's next goal from the slot's flags: `{id = 'plains' 'people' 'shop' 'teller' 'town' 'terran' 'ignan' 'aquan' 'zephyran' 'palace' 'done', area, kind, name}` (name: the furthest stage listed there) |
+| `progress()` | the present place's condition, live; nil outside a place with a chest. `{kind, chest, type, …}`, values only while the chest has not risen |
+
+| `progress().type` | fields |
+|---|---|
+| `count` | `what` (torches barrels arms rocks lap pits ends graves candles beams horns spots platforms spells circles crystals glue), `have`, `need`; arms: `lying`; lap: `holding`, `high`; ends: `on`; spells: `hit = {wind, ice, fire}` |
+| `time` | `what` (water, high, fish), `have`, `need` in ticks; high: `up`; fish: `near` where the spot matters |
+| `limit` | `have`, `need`: ticks used of those allowed |
+| `left` | `what` (slimes, foes, shells), `have` still to beat |
+| `phase` | `what` (lessons nobody right extra now big ghost door return notyet); notyet: `foes` |
+| `spot` | `near` where the game has a box for it |
+| `failed` | `why` (order barrel back wet fell slow beaten), `retry` (`'reenter'`, `'worldmap'`) |
+| `dry` `high` `peace` | nothing spoilt yet |
