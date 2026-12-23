@@ -49,3 +49,7 @@ a real DualShock and a real mouse by hand.
   riddles; lock-on and depth ([M] `docs/research/community.md`). Pieces C, G, Q cover them; a **treasure guide** (piece T: chest state per area, hints in steps:
   nudge, solution, live progress; where the story goes next) follows once U and Q's `mod.game.map` are in master.
 - Defaults: conveniences on, anything that touches balance off, preset "Stock" = nothing changed.
+
+## Piece Q (2026-12-23): done
+`mod.store`, `mod.game.{map,hud,enemies,spells,money,items,shop,defeat,rules,save,text}`, [M] `mods/qol` (`docs/mods/qol.md`). Open: the rim points, "n left", the spell name and the
+money are anchored to the screen's edges, the game's own map and gauges are not until the HUD table is in; retry on the Aquan, Zephyran and last bosses untried; Deck untried.
