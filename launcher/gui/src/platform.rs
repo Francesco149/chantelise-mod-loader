@@ -2,7 +2,7 @@
 //! copy that a Steam shortcut / menu entry can point at), the Steam shortcut + desktop entry, the Proton prefix
 //! override, the game's Configuration Tool, starting the game.
 //!
-//! Linux: the game is started through Steam (`steam steam://rungameid/70420`), so Proton, the overlay, play time
+//! Linux: the game is started through Steam (`steam steam://launch/70420/default`), so Proton, the overlay, play time
 //! and cloud behave as usual; the loader is enabled by the per-exe DLL override in the game's prefix
 //! (`cml_core::steam`).  Windows: the exe is started directly (Steam adopts it: SteamAppId).
 
@@ -30,7 +30,7 @@ pub const BIN_NAME: &str = if cfg!(windows) { "chantelise-launcher.exe" } else {
 
 /// A fresh Steam Deck / Linux install's `cml_loader.cfg`: borderless at the screen's size, pacing for low refresh
 /// rates, power saver.
-pub const LINUX_DEFAULT_CFG: &str = "# written by the launcher's setup; edit freely\ndisplay=borderless\nvsync=on\npace=auto\npowersave=auto\n";
+pub const LINUX_DEFAULT_CFG: &str = "# written by the launcher's setup; edit freely\ndisplay=borderless\naspect=fill\nvsync=on\npace=auto\npowersave=auto\n";
 /// A fresh Windows install: borderless at the desktop size.
 pub const WINDOWS_DEFAULT_CFG: &str = "display=borderless\n";
 
@@ -319,7 +319,9 @@ pub fn ensure_override(g: &GameDir) -> Result<PrefixState> {
 /// Start the game.  Linux + Steam install: through Steam (detached; returns at once).  Otherwise: the exe.
 pub fn launch(g: &GameDir, exe_name: &str) -> Result<String> {
     if !cfg!(windows) && steam::app_of(&g.root).is_some() {
-        let url = format!("steam://rungameid/{}", steam::APPID);
+        // …/default = the first launch option (chantelise.exe) without Steam's "Play / Config Utility" chooser, which
+        // rungameid opens on every start (measured on the Deck)
+        let url = format!("steam://launch/{}/default", steam::APPID);
         // the native client, else Flatpak Steam.  Never xdg-open: without Steam it opens a browser.
         let flatpak = std::env::var_os("HOME").is_some_and(|h| PathBuf::from(h).join(".var/app/com.valvesoftware.Steam").is_dir());
         let mut tries: Vec<(&str, Vec<&str>)> = vec![("steam", vec![url.as_str()])];

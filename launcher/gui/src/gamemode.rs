@@ -128,6 +128,8 @@ impl App {
                 Pad::B => {
                     match gm.screen {
                         Screen::Mods | Screen::Settings | Screen::GameSettings | Screen::Note { .. } => gm.go(Screen::Home),
+                        // opened from Home ("Set up / repair"): back there
+                        Screen::Setup if gm.game_mode => gm.go(Screen::Home),
                         _ => {}
                     }
                     None
@@ -651,6 +653,14 @@ impl App {
         }
     }
 
+    /// Out of the setup: Home in Game Mode, else the full launcher.
+    fn leave_setup(&mut self) {
+        match self.gm.as_mut() {
+            Some(g) if g.game_mode => g.go(Screen::Home),
+            _ => self.gm = None,
+        }
+    }
+
     /// First run (the downloaded binary double-clicked): one button does the whole install.
     fn gm_setup(&mut self, ui: &mut egui::Ui, focus_first: bool) {
         let log = self.gm.as_ref().map(|g| g.setup_log.clone()).unwrap_or_default();
@@ -682,6 +692,7 @@ impl App {
             return;
         };
         let busy = self.fetch_rx.is_some();
+        let game_mode = self.gm.as_ref().is_some_and(|g| g.game_mode);
         let cands = self.setup_candidates();
         if let Some(gm) = self.gm.as_mut() {
             for (id, _, _, on) in &cands {
@@ -725,7 +736,8 @@ impl App {
                 let why = if failed { "The mod list couldn't be loaded (no internet?)." } else { "No mods are released yet." };
                 ui.label(egui::RichText::new(format!("{why} The loader is installed anyway; run this again later for the mods.")).size(17.0).color(WARN));
             }
-            skip = row(ui, "Skip — open the full launcher", None, false).clicked();
+            // the full launcher needs a pointer: in Game Mode the way out is Home
+            skip = row(ui, if game_mode { "Back" } else { "Skip — open the full launcher" }, None, false).clicked();
         });
         if let (Some(id), Some(g)) = (flip, self.gm.as_mut()) {
             let v = g.pick.get(&id).copied().unwrap_or(false);
@@ -736,7 +748,7 @@ impl App {
             self.begin_download("Installing", items, crate::Then::Setup); // then run_setup
         }
         if skip {
-            self.gm = None;
+            self.leave_setup();
         }
     }
 
@@ -749,8 +761,9 @@ impl App {
         if focus_first {
             play.request_focus();
         }
-        let close = row(ui, "Close", None, false);
-        let full = row(ui, "Open the full launcher", Some("all mods, every setting"), false);
+        let game_mode = self.gm.as_ref().is_some_and(|g| g.game_mode);
+        let close = row(ui, if game_mode { "Back" } else { "Close" }, None, false);
+        let full = !game_mode && row(ui, "Open the full launcher", Some("all mods, every setting"), false).clicked();
         ui.add_space(8.0);
         egui::ScrollArea::vertical().show(ui, |ui| {
             for l in log {
@@ -768,9 +781,13 @@ impl App {
             }
         }
         if close.clicked() {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            if game_mode {
+                self.leave_setup();
+            } else {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         }
-        if full.clicked() {
+        if full {
             self.gm = None;
         }
     }
@@ -796,7 +813,7 @@ impl App {
                 }
                 let on = if man.is_installed(&m.id) { self.mod_enabled(&m.id) } else { !man.offered.contains(&m.id) && m.recommended };
                 let about = m.description.split(['.', ':']).next().unwrap_or("").trim();
-                let about = if about.chars().count() > 50 { about.chars().take(48).collect::<String>() + "…" } else { about.to_owned() };
+                let about = if about.chars().count() > 72 { about.chars().take(70).collect::<String>() + "…" } else { about.to_owned() };
                 out.push((m.id.clone(), m.name.clone(), about, on));
             }
         }
