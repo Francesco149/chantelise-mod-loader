@@ -7,7 +7,7 @@ A B X Y LB RB Back Start L3 R3 = 0..9 — the same order Steam Input's virtual p
   tools/pad/xpad.py serve FIFO        # creates the pad, then reads commands from FIFO (one per line) until `quit`
   … serve FIFO --ds4                  # a DualShock 4's DirectInput layout instead; its sticks and triggers are 0..255
   echo 'press START 300' > FIFO       # hold a button N ms
-  echo 'hold LB' > FIFO / 'release LB'
+  echo 'hold LB' > FIFO / 'release LB'       # buttons A B X Y LB RB BACK START GUIDE L3 R3, the d-pad UP DOWN LEFT RIGHT
   echo 'axis RX 32767' > FIFO         # LX LY RX RY: -32768..32767 (evdev Y = down +); LT RT: 0..255; HX HY (d-pad) -1..1
   echo 'wait 500' > FIFO ; echo 'done PATH' > FIFO   # pause; create PATH once everything before it is through
   echo 'quit' > FIFO
@@ -26,6 +26,7 @@ BTN = {"A": e.BTN_SOUTH, "B": e.BTN_EAST, "X": e.BTN_NORTH, "Y": e.BTN_WEST, "LB
        "BACK": e.BTN_SELECT, "START": e.BTN_START, "GUIDE": e.BTN_MODE, "L3": e.BTN_THUMBL, "R3": e.BTN_THUMBR}
 AXIS = {"LX": e.ABS_X, "LY": e.ABS_Y, "RX": e.ABS_RX, "RY": e.ABS_RY, "LT": e.ABS_Z, "RT": e.ABS_RZ,
         "HX": e.ABS_HAT0X, "HY": e.ABS_HAT0Y}
+DPAD = {"UP": ("HY", -1), "DOWN": ("HY", 1), "LEFT": ("HX", -1), "RIGHT": ("HX", 1)}   # press / hold / release as buttons
 
 
 def make_ds4():
@@ -61,13 +62,21 @@ def run(pad, line):
     if cmd == "quit":
         return False
     if cmd in ("press", "hold", "release"):
-        b = BTN[w[1].upper()]
+        name = w[1].upper()
+        if name in DPAD:
+            axis, down = DPAD[name]
+            ev = (e.EV_ABS, AXIS[axis])
+        elif name in BTN:
+            ev, down = (e.EV_KEY, BTN[name]), 1
+        else:
+            print(f"xpad: unknown button in {line.strip()!r} (skipped)", file=sys.stderr, flush=True)
+            return True
         if cmd != "release":
-            pad.write(e.EV_KEY, b, 1); pad.syn()
+            pad.write(*ev, down); pad.syn()
         if cmd == "press":
             time.sleep(int(w[2]) / 1000 if len(w) > 2 else 0.2)
         if cmd != "hold":
-            pad.write(e.EV_KEY, b, 0); pad.syn()
+            pad.write(*ev, 0); pad.syn()
     elif cmd == "wait":
         time.sleep(int(w[1]) / 1000)
     elif cmd == "done":     # everything before it is through: `deck pad` waits for this file

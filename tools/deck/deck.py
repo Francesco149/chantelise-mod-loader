@@ -111,7 +111,8 @@ if ! [ -f /tmp/deck_pad.pid ] || ! kill -0 "$(cat /tmp/deck_pad.pid)" 2>/dev/nul
   cat > /tmp/deck_xpad.py <<'PADEOF'
 {src}
 PADEOF
-  nohup python3 /tmp/deck_xpad.py serve $F >/tmp/deck_pad.log 2>&1 &
+  : >/tmp/deck_pad.log
+  nohup python3 /tmp/deck_xpad.py serve $F >>/tmp/deck_pad.log 2>&1 &
   echo $! > /tmp/deck_pad.pid
   for i in $(seq 50); do [ -p $F ] && break; sleep 0.1; done
   sleep 3   # Steam adopts the new pad
@@ -120,6 +121,8 @@ rm -f /tmp/deck_pad.done
 printf '%s\n' {' '.join("'" + l + "'" for l in lines)} 'done /tmp/deck_pad.done' > $F
 [ "{a.cmds[-1]}" = stop ] && {{ sleep 0.5; rm -f /tmp/deck_pad.pid; echo stopped; exit 0; }}
 for i in $(seq {int(budget * 10)}); do [ -f /tmp/deck_pad.done ] && break; sleep 0.1; done
+if grep -a . /tmp/deck_pad.log | grep -a -v ' up, reading ' >&2; then : >/tmp/deck_pad.log; exit 1; fi
+[ -f /tmp/deck_pad.done ] || {{ echo 'the pad did not get through its commands' >&2; exit 1; }}
 """, timeout=budget + 40)
     if r.returncode:
         sys.exit(r.stderr)
