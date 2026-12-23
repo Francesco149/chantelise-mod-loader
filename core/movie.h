@@ -1,7 +1,8 @@
 // core/movie.h — the opening movie (chan_op.wmv), shown by the loader's own device.
 //
-// Stock: movie_begin() 0x40b3b0 renders the file with DirectShow into a child window of the game's.  Under gamescope the
-// game's picture covers that window (sound, but the last title frame stays; docs/STEAMDECK-baseline.md "Opening movie"),
+// Stock: movie_begin() 0x40b3b0 renders the file with DirectShow into a child window of the game's.  On the Deck (Proton 11.0,
+// measured) quartz draws that window with a Direct3D surface of its own, and winex11 parks it in a hidden 1x1 parent while the
+// game's own surface stays on top of the game's window: sound, but the last title frame stays (docs/STEAMDECK-baseline.md),
 // and elsewhere the window stretches the 4:3 picture over a wide one.  So the loader builds the same graph (same sound,
 // same globals: retail's poll 0x40b5f0 and release 0x40b550 go on working, with the MUSIC loudness), but takes the decoded
 // pictures out of it (sample grabber → null renderer) and presents them: 4:3 kept, black around, bilinear, through the
