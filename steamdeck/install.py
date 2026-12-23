@@ -344,10 +344,17 @@ def cmd_uninstall(a):
     if has_marker(d):
         os.remove(d)
         print("removed d3d8.dll")
+    off = d + ".cml-off"          # the launcher's stock mode
+    if has_marker(off):
+        os.remove(off)
     chain = os.path.join(game, "d3d8_chain.dll")
     if os.path.exists(chain) and not os.path.exists(d):
         os.replace(chain, d)
         print("restored the previous d3d8.dll")
+    orig = os.path.join(game, "custom.exe.cml-orig")     # the launcher's setup puts itself in as the Configuration Tool
+    if os.path.exists(orig):
+        os.replace(orig, os.path.join(game, "custom.exe"))
+        print("restored the game's Configuration Tool")
     reg = user_reg(lib)
     if reg_has_override(reg):
         reg_set_override(reg, False)
@@ -361,11 +368,12 @@ def cmd_uninstall(a):
                         os.remove(os.path.join(game, *f.split("/")))
                     except OSError:
                         pass
-        for n in ("cml_installed.json", "cml_loader.cfg", "cml_mods.cfg", "cml.log"):
+        for n in ("cml_installed.json", "cml_loader.cfg", "cml_loader.cfg.bak", "cml_mods.cfg", "cml_boot.state", "cml.log", "cml_crash.log"):
             try:
                 os.remove(os.path.join(game, n))
             except OSError:
                 pass
+        shutil.rmtree(os.path.join(game, "mod_data"), ignore_errors=True)
         for root, dirs, files in os.walk(os.path.join(game, "mods"), topdown=False):
             if not os.listdir(root):
                 os.rmdir(root)

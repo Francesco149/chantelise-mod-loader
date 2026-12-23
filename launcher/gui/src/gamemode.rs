@@ -25,6 +25,7 @@ pub enum Screen {
     Mods,
     Settings,
     GameSettings,
+    Uninstall,
     /// A message with one OK button (back to Home); `then_close` = close the launcher after it.
     Note { title: String, body: String, then_close: bool },
 }
@@ -127,7 +128,7 @@ impl App {
                 }
                 Pad::B => {
                     match gm.screen {
-                        Screen::Mods | Screen::Settings | Screen::GameSettings | Screen::Note { .. } => gm.go(Screen::Home),
+                        Screen::Mods | Screen::Settings | Screen::GameSettings | Screen::Uninstall | Screen::Note { .. } => gm.go(Screen::Home),
                         // opened from Home ("Set up / repair"): back there
                         Screen::Setup if gm.game_mode => gm.go(Screen::Home),
                         _ => {}
@@ -198,6 +199,7 @@ impl App {
                 Screen::Mods => self.gm_mods(ui, focus_first),
                 Screen::Settings => self.gm_settings(ui, focus_first),
                 Screen::GameSettings => self.gm_game_settings(ui, focus_first),
+                Screen::Uninstall => self.gm_uninstall(ui, focus_first),
                 Screen::Note { title, body, then_close } => {
                     ui.label(egui::RichText::new(title).size(28.0).color(TEXT));
                     ui.add_space(8.0);
@@ -297,6 +299,8 @@ impl App {
         let orig_tool = orig.then(|| row(ui, "Original configuration tool", Some("the game's own, keys and pad buttons"), false));
         let update = row(ui, "Update", Some(&upd_sub), self.launcher_update().is_some() || updates > 0);
         let repair = row(ui, "Set up / repair", Some("loader, recommended settings and mods in one go"), false);
+        // (as the game's custom.exe we can't put the original back over ourselves)
+        let uninstall = (!platform::as_config_tool()).then(|| row(ui, "Uninstall", Some("the game as Steam installed it"), false));
         let quit = row(ui, "Quit", None, false);
         ui.add_space(8.0);
         ui.label(
@@ -337,9 +341,58 @@ impl App {
             gm.pick.clear();
             gm.go(Screen::Setup);
         }
+        if uninstall.is_some_and(|r| r.clicked()) {
+            self.gm.as_mut().unwrap().go(Screen::Uninstall);
+        }
         if quit.clicked() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
+    }
+
+    fn gm_uninstall(&mut self, ui: &mut egui::Ui, focus_first: bool) {
+        ui.label(egui::RichText::new("Uninstall — your saves are not touched").size(20.0).color(TEXT));
+        ui.add_space(8.0);
+        let back = row(ui, "Back", None, true);
+        if focus_first {
+            back.request_focus();
+        }
+        let keep = row(ui, "Remove the mod loader", Some("mods and settings stay in the game folder for another time"), false);
+        let all = row(ui, "Remove everything", Some("the loader, all mods and their settings"), false);
+        if back.clicked() {
+            self.gm.as_mut().unwrap().go(Screen::Home);
+        }
+        if keep.clicked() || all.clicked() {
+            let log = self.run_uninstall(all.clicked());
+            let ok = !log.iter().any(|l| l.starts_with('✗'));
+            let body = format!("{}\n\n“{}” stays in your library until you remove it there (Options → Manage); it can install the mods again.", log.join("\n"), platform::SHORTCUT_NAME);
+            self.note(if ok { "Chantelise is as Steam installed it" } else { "Not everything worked" }, body, false);
+        }
+    }
+
+    /// Take the loader out again (`purge`: mods, settings and logs too); one line per step.
+    pub(crate) fn run_uninstall(&mut self, purge: bool) -> Vec<String> {
+        let Some(g) = self.game.clone() else { return vec!["✗ Chantelise not found".into()] };
+        if steam::game_running() {
+            return vec!["✗ the game is running — quit it and try again".into()];
+        }
+        let mut log = Vec::new();
+        let mut step = |what: &str, r: anyhow::Result<()>| log.push(match r {
+            Ok(()) => format!("✓ {what}"),
+            Err(e) => format!("✗ {what}: {e:#}"),
+        });
+        step("mod loader removed (d3d8.dll)", self.proxy_installer().uninstall(&g));
+        step("the game's own Configuration Tool is back", g.restore_config_tool());
+        if let Some(app) = steam::app_of(&g.root).filter(|a| a.user_reg().is_file()) {
+            step("Proton setting removed", steam::set_override(&app.user_reg(), false).map(|_| ()));
+        }
+        if purge {
+            step("mods and settings removed", cml_core::install::purge(&g, &mut self.manifest));
+        }
+        self.use_game_dir();
+        for l in &log {
+            platform::log(&format!("uninstall: {l}"));
+        }
+        log
     }
 
     fn note(&mut self, title: &str, body: String, then_close: bool) {

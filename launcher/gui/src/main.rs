@@ -1175,11 +1175,7 @@ impl App {
                 self.gm = Some(gm);
             }
             if ui.button("Uninstall proxy").clicked() {
-                let _ = g.restore_config_tool();
-                match self.proxy_installer().uninstall(&g) {
-                    Ok(()) => { self.proxy = self.detect_proxy(); self.status = "proxy removed".into(); }
-                    Err(e) => self.status = format!("proxy uninstall failed: {e:#}"),
-                }
+                self.status = self.run_uninstall(false).join("  ·  ");
             }
             if ui.button("Refresh").clicked() {
                 self.proxy = self.detect_proxy();
@@ -1572,6 +1568,20 @@ fn main() -> eframe::Result<()> {
         println!("Chantelise Mods setup — loading the mod list from {} source(s)…", app.cfg.sources.len());
         app.catalog = fetch_all_sources(app.cfg.sources.clone());
         let log = app.run_setup(true);
+        std::process::exit(if log.iter().any(|l| l.starts_with('✗')) { 1 } else { 0 });
+    }
+
+    // `--uninstall [--purge] [--game DIR]`: the game as Steam installed it (--purge: no mods, settings or logs left).
+    if args.iter().any(|a| a == "--uninstall") {
+        let mut app = App::default();
+        app.cfg = LauncherConfig::load();
+        app.game_exe = app.cfg.game_exe.clone();
+        match arg_after("--game") {
+            Some(d) => { app.game_path = d; app.use_game_dir(); }
+            None => app.autodetect_game_dir(),
+        }
+        let log = app.run_uninstall(args.iter().any(|a| a == "--purge"));
+        log.iter().for_each(|l| println!("{l}"));
         std::process::exit(if log.iter().any(|l| l.starts_with('✗')) { 1 } else { 0 });
     }
 

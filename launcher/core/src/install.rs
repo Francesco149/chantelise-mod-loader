@@ -56,7 +56,7 @@ pub struct InstalledManifest {
 pub const SETUP_REV: u32 = 1;
 
 /// One installed mod: the version present and the game-dir-relative files it placed.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InstalledMod {
     pub version: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -236,6 +236,19 @@ pub fn remove_mod(game: &GameDir, id: &str, manifest: &mut InstalledManifest) ->
         }
     }
     manifest.save(game)
+}
+
+/// Everything the launcher and the loader put in the game folder: mods, settings, logs, caches.  The saves and the mods'
+/// per-save data (`cml_saves\\`) stay.  The loader itself: [`crate::gamedir::ProxyInstaller::uninstall`].
+pub fn purge(game: &GameDir, manifest: &mut InstalledManifest) -> Result<()> {
+    for id in manifest.mods.keys().cloned().collect::<Vec<_>>() {
+        remove_mod(game, &id, manifest)?;
+    }
+    for n in ["cml_installed.json", "cml_loader.cfg", "cml_loader.cfg.bak", "cml_mods.cfg", "cml_boot.state", "cml.log", "cml_crash.log"] {
+        let _ = std::fs::remove_file(game.root.join(n));
+    }
+    let _ = std::fs::remove_dir_all(game.root.join("mod_data"));
+    Ok(())
 }
 
 fn write_file(abs: &Path, bytes: &[u8]) -> Result<()> {
@@ -536,6 +549,22 @@ mod tests {
         assert!(!manifest.is_installed("hello"));
         // removing again is a no-op
         remove_mod(&g, "hello", &mut manifest).unwrap();
+    }
+
+    #[test]
+    fn purge_leaves_the_game_and_its_saves() {
+        let (_td, g) = game();
+        for f in ["save.dat", "cml_loader.cfg", "cml_boot.state", "mods/hello/init.lua", "mod_data/hello/cache", "cml_saves/slot_1.txt"] {
+            write_file(&g.root.join(f), b"x").unwrap();
+        }
+        let mut m = InstalledManifest::default();
+        m.mods.insert("hello".into(), InstalledMod { files: vec!["mods/hello/init.lua".into()], ..Default::default() });
+        m.save(&g).unwrap();
+        purge(&g, &mut m).unwrap();
+        for f in ["cml_loader.cfg", "cml_boot.state", "cml_installed.json", "mods", "mod_data"] {
+            assert!(!g.root.join(f).exists(), "{f}");
+        }
+        assert!(g.root.join("save.dat").exists() && g.root.join("cml_saves/slot_1.txt").exists());
     }
 
     #[test]
