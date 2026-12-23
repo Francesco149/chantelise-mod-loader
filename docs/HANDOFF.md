@@ -57,5 +57,5 @@ a real DualShock and a real mouse by hand.
 - Defaults: conveniences on, anything that touches balance off, preset "Stock" = nothing changed.
 
 ## Piece Q (2026-12-23): done
-`mod.store`, `mod.game.{map,hud,enemies,spells,money,items,shop,defeat,rules,save,text}`, [M] `mods/qol` (`docs/mods/qol.md`). Open: the rim points, "n left", the spell name and the
-money are anchored to the screen's edges, the game's own map and gauges are not until the HUD table is in; retry on the Aquan, Zephyran and last bosses untried; Deck untried.
+`mod.store`, `mod.game.{map,hud,enemies,spells,money,items,shop,defeat,rules,save,text}`, [M] `mods/qol` (`docs/mods/qol.md`). Every row has a test
+(`tests/lua/qol_*.lua`, `tests/qol_pad.sh`); its marks follow the HUD table and `hud=`. Open: retry on the Aquan, Zephyran and last bosses untried; Deck untried.
