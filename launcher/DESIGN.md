@@ -6,7 +6,7 @@
 The package-manager launcher: a **single-binary desktop app** that installs/updates Recettear mods
 package-manager style, edits mod + loader config, and launches the game with the loader present.
 Ships **`chantelise-mods`** as the default source. This is the P8 scope for a cold start — the *contract*
-is [`../docs/REGISTRY.md`](../docs/REGISTRY.md); the *mod format / config / versioning* it consumes is
+is `docs/REGISTRY.md`; the *mod format / config / versioning* it consumes is
 [`../docs/MOD-FORMAT.md`](../docs/MOD-FORMAT.md).
 
 > **Status:** Tech **decided — Rust + egui**; the MVP loop is built and **verified running on real

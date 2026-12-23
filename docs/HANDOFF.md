@@ -15,6 +15,7 @@ All pieces are built and work together: loader, launcher, five mods ([M] = `../c
 | all of it together | done 2026-12-23: `tests/suite.py`, `tests/look.py`, `cml replay` | `TESTING.md`, `DESIGN.md` "Mods beside each other" |
 
 Where it is installed (the final 0.1.0): Deck, by its launcher (`mkdir /mnt/ephemeral/chantelise-mod-loader/deck.lock` before use, state in `deck-state.txt` beside it); cutestation `C:\cml-play`, shortcut "Chantelise (modded)".
+Both carry the published mods (2026-12-24, from the public addresses). A same-version change reaches the Deck only with `mods/` and `cml_installed.json` removed before `--setup` (`--uninstall` without `--purge` keeps them).
 Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader's zip by `tools/release.py`. A published mod that changes needs a higher `version`: the launcher never replaces a file of the same one.
 
 ## Open
