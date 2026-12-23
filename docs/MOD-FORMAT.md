@@ -1,7 +1,7 @@
 # Mod format and API
 
 The `mod.toml` fields, the Lua `mod.*` table and the native ABI are the Recettear loader's (`../recettear-mod-loader/docs/MOD-FORMAT.md`, API 1.26) where not listed here.
-`[loader] api`: this loader is **1.27** (1.27: `mod.game.text.bound claim pad named`, `page.order`, `page.help`); a mod that asks for more is not loaded and the log says so.
+`[loader] api`: this loader is **1.27** (1.27: `mod.game.text.bound claim pad named`, `page.order`, `page.help`, `ui.fills`); a mod that asks for more is not loaded and the log says so.
 This file lists what exists for Chantelise; a row lands with its test. ✅ = works and tested here.
 
 ## mod.game.scene ✅
