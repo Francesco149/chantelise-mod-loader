@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""win_install.py — keep the owner's "Recettear (modded)" desktop shortcut on cutestation on the latest build.
+"""win_install.py — keep the owner's "Chantelise (modded)" desktop shortcut on cutestation on the latest build.
 
   tools/win_install.py [--no-build] [--force-cfg]
 
 C:\\cml-play is a separate play copy (the Steam install stays vanilla): game data copied once from the Steam dir,
-the owner's Steamless exe (recettear.unpacked.exe) as recettear.exe (no Steam needed), save.dat copied once
-(after that the play copy keeps its own saves). Every run: build, then replace d3d8.dll + mods\\ (every mod in
+the unpacked exe ($CHF_EPHE/game/chantelise.unpacked.exe, chantelise-foss tools/setup) as chantelise.exe (no Steam
+needed), a save.dat copied once if Steam's folder has one (after that the play copy keeps its own saves). Every run: build, then replace d3d8.dll + mods\\ (every mod in
 ../chantelise-mods/mods) and write VERSION.txt; cml_loader.cfg is written only if missing (the owner may edit it;
 --force-cfg resets it). Refuses while the play copy is running (the dll is locked). Creates / refreshes the
 desktop shortcut. Host: $RHOST_WIN (default win-wifi).
@@ -16,9 +16,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODS = os.path.join(ROOT, "..", "chantelise-mods", "mods")
 EXAMPLES = ["dashboard"]   # + these from examples/
 HOST = os.environ.get("RHOST_WIN", "win-wifi")
-STEAM = r"C:\Program Files (x86)\Steam\steamapps\common\Recettear"
+STEAM = r"C:\Program Files (x86)\Steam\steamapps\common\Chantelise"
 PLAY = r"C:\cml-play"
-CFG = """# cml_loader.cfg — Recettear Mod Loader settings (keys: core/gfx.h in the mod-loader repo).
+EXE = os.path.join(os.environ.get("CHF_EPHE", "/mnt/ephemeral/chantelise-foss"), "game", "chantelise.unpacked.exe")
+CFG = """# cml_loader.cfg — Chantelise Mod Loader settings (keys: core/gfx.h in the mod-loader repo).
 # Edit freely: tools/win_install.py never overwrites this file (unless --force-cfg).
 display=borderless
 scale=2
@@ -54,7 +55,7 @@ def main():
             sys.exit("build failed:\n" + r.stdout[-1500:] + r.stderr[-1500:])
     dll = os.path.join(ROOT, "build", "d3d8.dll")
 
-    running = ssh(f"Get-Process recettear -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like '{PLAY}\\*' }} | "
+    running = ssh(f"Get-Process chantelise,chantelise.unpacked -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like '{PLAY}\\*' }} | "
                   "Select-Object -ExpandProperty Id", check=False)
     if running:
         sys.exit(f"the play copy is running (pid {running}) — close the game and rerun")
@@ -62,9 +63,11 @@ def main():
     # one-time: the play copy of the game
     ssh(f"""$s = '{STEAM}'; $p = '{PLAY}'
 New-Item -ItemType Directory -Force $p | Out-Null
-foreach ($d in 'bgm','bin','ef','xfile','xfile2','manual') {{ if (-not (Test-Path "$p\\$d") -and (Test-Path "$s\\$d")) {{ Copy-Item -Recurse "$s\\$d" $p }} }}
-foreach ($f in 'bmpdata.bin','lnkdatas.bin','recet.ini','chant_op.wmv','save.dat') {{ if (-not (Test-Path "$p\\$f") -and (Test-Path "$s\\$f")) {{ Copy-Item "$s\\$f" $p }} }}
-if (-not (Test-Path "$p\\recettear.exe")) {{ Copy-Item "$s\\recettear.unpacked.exe" "$p\\recettear.exe" }}""")
+foreach ($d in 'bgm','bin','chan_manual','xfile') {{ if (-not (Test-Path "$p\\$d") -and (Test-Path "$s\\$d")) {{ Copy-Item -Recurse "$s\\$d" $p }} }}
+foreach ($f in 'bmpdata.bin','lnkdatas.bin','locdatas.bin','chante.ini','chan_op.wmv','custom.exe','save.dat') {{ if (-not (Test-Path "$p\\$f") -and (Test-Path "$s\\$f")) {{ Copy-Item "$s\\$f" $p }} }}
+""")
+    if ssh(f"Test-Path '{PLAY}\\chantelise.exe'") != "True":
+        subprocess.run(["scp", "-q", EXE, f"{HOST}:{PLAY.replace(chr(92), '/')}/chantelise.exe"], check=True)
 
     # the build + mods
     stage = "/mnt/ephemeral/chantelise-mod-loader/win/install"
@@ -87,7 +90,7 @@ if (-not (Test-Path "$p\\recettear.exe")) {{ Copy-Item "$s\\recettear.unpacked.e
         files = sorted(os.path.relpath(os.path.join(d, f), stage).replace(os.sep, "/") for d, _, fs in os.walk(md) for f in fs)
         man["mods"][t["id"]] = {"version": t["version"], "source": "examples" if n in EXAMPLES else "chantelise-mods", "files": files}
     json.dump(man, open(os.path.join(stage, "cml_installed.json"), "w"), indent=2)
-    launcher = os.path.join(ROOT, "launcher", "target", "x86_64-pc-windows-gnu", "release", "recettear-launcher.exe")
+    launcher = os.path.join(ROOT, "launcher", "target", "x86_64-pc-windows-gnu", "release", "chantelise-launcher.exe")
     if os.path.isfile(launcher):
         subprocess.run(["cp", launcher, stage], check=True)
     ver = (f"loader {git('log', '-1', '--format=%h %cs %s')}{' (+uncommitted)' if git('status', '--porcelain', '--', 'core') else ''}\n"
@@ -100,19 +103,19 @@ if (-not (Test-Path "$p\\recettear.exe")) {{ Copy-Item "$s\\recettear.unpacked.e
     force = "$true" if a.force_cfg else "$false"
     ssh(f"""$p = '{PLAY}'; $n = "$p\\_new"
 Copy-Item -Force "$n\\d3d8.dll" $p; Copy-Item -Force "$n\\VERSION.txt" $p; Copy-Item -Force "$n\\cml_installed.json" $p
-if (Test-Path "$n\\recettear-launcher.exe") {{
-  if (Get-Process recettear-launcher -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like "$p\\*" }}) {{ 'LAUNCHER OPEN - its exe was not replaced (close it and rerun)' }}
-  else {{ Copy-Item -Force "$n\\recettear-launcher.exe" $p }}
+if (Test-Path "$n\\chantelise-launcher.exe") {{
+  if (Get-Process chantelise-launcher -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like "$p\\*" }}) {{ 'LAUNCHER OPEN - its exe was not replaced (close it and rerun)' }}
+  else {{ Copy-Item -Force "$n\\chantelise-launcher.exe" $p }}
 }}
 if ({force} -or -not (Test-Path "$p\\cml_loader.cfg")) {{ Copy-Item -Force "$n\\cml_loader.cfg" $p }}
 Remove-Item -Recurse -Force "$p\\mods" -ErrorAction SilentlyContinue; Copy-Item -Recurse "$n\\mods" $p
 Remove-Item -Recurse -Force $n
 $w = New-Object -ComObject WScript.Shell
-$l = $w.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\Recettear (modded).lnk')
-$l.TargetPath = "$p\\recettear.exe"; $l.WorkingDirectory = $p; $l.IconLocation = "$p\\recettear.exe,0"
-$l.Description = 'Recettear + Recettear Mod Loader (latest build; see VERSION.txt, cml.log)'; $l.Save()""")
+$l = $w.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\Chantelise (modded).lnk')
+$l.TargetPath = "$p\\chantelise.exe"; $l.WorkingDirectory = $p; $l.IconLocation = "$p\\chantelise.exe,0"
+$l.Description = 'Chantelise + Chantelise Mod Loader (latest build; see VERSION.txt, cml.log)'; $l.Save()""")
     print(ver.rstrip())
-    print(f"installed to {HOST}:{PLAY} — desktop shortcut 'Recettear (modded)'")
+    print(f"installed to {HOST}:{PLAY} — desktop shortcut 'Chantelise (modded)'")
 
 
 if __name__ == "__main__":

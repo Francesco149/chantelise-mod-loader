@@ -4,12 +4,12 @@
   tools/win_launcher.py TAG [--mods a,b|all] [--secs 40] [--port 8777] [--keep] [--cfg k=v ...]
 
 The S12 gate as one command.  Stages build/dist/chantelise-mod-loader-<ver>/ (tools/release.py) to
-C:\\orc-rhost\\cml-stage\\TAG, serves ../chantelise-mods here over HTTP with a registry generated for that address
-(nothing is pushed anywhere), and queues a job for the rhost runner (interactive session: the launcher needs a
+C:\\cml-stage\\TAG, serves ../chantelise-mods here over HTTP with a registry generated for that address
+(nothing is pushed anywhere), and queues a job for the chantelise-foss rhost runner (interactive session: the launcher needs a
 desktop, the game a real D3D device) that:
-  1. makes C:\\cml-clean once (game data + the Steamless exe from the Steam dir; the Steam install is not touched)
+  1. makes C:\\cml-clean once (game data from the Steam dir, the unpacked exe from $CHF_EPHE/game; the Steam install is not touched)
      and removes every loader file from it (d3d8.dll, d3d8_chain.dll, mods\\, cml_*.cfg, cml.log, cml_installed.json);
-  2. runs `recettear-launcher.exe --smoke --game C:\\cml-clean --registry URL --install MODS --proxy --launch`
+  2. runs `chantelise-launcher.exe --smoke --game C:\\cml-clean --registry URL --install MODS --proxy --launch`
      (the Browse / Install / Launch code paths, headless; its own %APPDATA%, so the owner's launcher settings stay);
   3. lets the game run --secs, stops it, fetches smoke.txt, cml.log, cml_installed.json and the file list.
 --cfg: cml_loader.cfg lines written before the launch (the launcher keeps an existing file).  --keep: leave the
@@ -20,10 +20,11 @@ import argparse, functools, glob, http.server, json, os, socket, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODS = os.path.join(ROOT, "..", "chantelise-mods")
 HOST = os.environ.get("RHOST_WIN", "win-wifi")
-STEAM = r"C:\Program Files (x86)\Steam\steamapps\common\Recettear"
+STEAM = r"C:\Program Files (x86)\Steam\steamapps\common\Chantelise"
+EXE = os.path.join(os.environ.get("CHF_EPHE", "/mnt/ephemeral/chantelise-foss"), "game", "chantelise.unpacked.exe")
 CLEAN = r"C:\cml-clean"
-STAGE = r"C:\orc-rhost\cml-stage"
-QUEUE = r"C:\orc-rhost\queue"
+STAGE = r"C:\cml-stage"
+QUEUE = r"C:\chf-rhost\queue"
 OURS = "'d3d8.dll','d3d8_chain.dll','mods','mod_data','cml_saves','cml_loader.cfg','cml_mods.cfg','cml.log','cml_installed.json','cml_crash.log'"
 
 
@@ -70,27 +71,29 @@ def main():
     st = f"{STAGE}\\{a.tag}"
     ssh(f"Remove-Item -Recurse -Force '{st}' -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force '{st}' | Out-Null")
     subprocess.run(["scp", "-q", "-r", dist[-1].rstrip("/"), f"{HOST}:{st.replace(chr(92), '/')}/dist"], check=True)
+    if ssh(f"Test-Path '{CLEAN}\\chantelise.exe'").strip() != "True":
+        subprocess.run(["scp", "-q", EXE, f"{HOST}:{st.replace(chr(92), '/')}/chantelise.exe"], check=True)
     cfg = "".join(f"Add-Content (Join-Path $c 'cml_loader.cfg') '{kv}'\n" for kv in a.cfg)
     clean = "" if a.keep else f"foreach ($n in {OURS}) {{ Remove-Item -Recurse -Force (Join-Path $c $n) -ErrorAction SilentlyContinue }}\n'cleaned'\n"
     job = f"""$ErrorActionPreference = 'Continue'
 $g = '{STEAM}'; $c = '{CLEAN}'; $s = '{st}'; $o = Join-Path $s 'out'
 New-Item -ItemType Directory -Force $c, $o, (Join-Path $s 'appdata') | Out-Null
-foreach ($d in 'bgm','bin','ef','xfile','xfile2','manual') {{ if (-not (Test-Path "$c\\$d") -and (Test-Path "$g\\$d")) {{ Copy-Item -Recurse "$g\\$d" $c }} }}
-foreach ($f in 'bmpdata.bin','lnkdatas.bin','recet.ini','chant_op.wmv','save.dat') {{ if (-not (Test-Path "$c\\$f") -and (Test-Path "$g\\$f")) {{ Copy-Item "$g\\$f" $c }} }}
-if (-not (Test-Path "$c\\recettear.exe")) {{ Copy-Item "$g\\recettear.unpacked.exe" "$c\\recettear.exe" }}
+foreach ($d in 'bgm','bin','chan_manual','xfile') {{ if (-not (Test-Path "$c\\$d") -and (Test-Path "$g\\$d")) {{ Copy-Item -Recurse "$g\\$d" $c }} }}
+foreach ($f in 'bmpdata.bin','lnkdatas.bin','locdatas.bin','chante.ini','chan_op.wmv','custom.exe','save.dat') {{ if (-not (Test-Path "$c\\$f") -and (Test-Path "$g\\$f")) {{ Copy-Item "$g\\$f" $c }} }}
+if (-not (Test-Path "$c\\chantelise.exe")) {{ Copy-Item "$s\\chantelise.exe" $c }}
 foreach ($n in {OURS}) {{ Remove-Item -Recurse -Force (Join-Path $c $n) -ErrorAction SilentlyContinue }}
 {cfg}(Get-FileHash "$c\\save.dat" -Algorithm SHA256).Hash | Set-Content (Join-Path $o 'save_before.txt')
 $env:APPDATA = Join-Path $s 'appdata'
-$l = Start-Process -FilePath (Join-Path $s 'dist\\recettear-launcher.exe') -WorkingDirectory $s -PassThru `
+$l = Start-Process -FilePath (Join-Path $s 'dist\\chantelise-launcher.exe') -WorkingDirectory $s -PassThru `
   -ArgumentList '--smoke','--game',$c,'--registry','{base}/registry.json','--install','{",".join(mods)}','--proxy','--launch' `
   -RedirectStandardOutput (Join-Path $o 'smoke.txt') -RedirectStandardError (Join-Path $o 'smoke.err.txt')
 $l.WaitForExit()   # not -Wait: that also waits for the game it starts
 'launcher exit ' + $l.ExitCode
 Start-Sleep -Seconds {a.secs}
-Get-Process recettear -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like "$c*" }} | ForEach-Object {{ 'game was running: pid ' + $_.Id; Stop-Process -Id $_.Id -Force }}
+Get-Process chantelise -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like "$c*" }} | ForEach-Object {{ 'game was running: pid ' + $_.Id; Stop-Process -Id $_.Id -Force }}
 Start-Sleep -Seconds 2
 foreach ($f in 'cml.log','cml_installed.json','cml_loader.cfg','cml_mods.cfg','cml_crash.log') {{ Copy-Item (Join-Path $c $f) $o -ErrorAction SilentlyContinue }}
-Get-ChildItem $c -Recurse -File | Where-Object {{ $_.FullName -notmatch '\\\\(bgm|bin|ef|xfile|xfile2|manual)\\\\' }} | ForEach-Object {{ $_.FullName.Substring($c.Length + 1) + ' ' + $_.Length }} | Set-Content (Join-Path $o 'files.txt')
+Get-ChildItem $c -Recurse -File | Where-Object {{ $_.FullName -notmatch '\\\\(bgm|bin|chan_manual|xfile)\\\\' }} | ForEach-Object {{ $_.FullName.Substring($c.Length + 1) + ' ' + $_.Length }} | Set-Content (Join-Path $o 'files.txt')
 (Get-FileHash "$c\\save.dat" -Algorithm SHA256).Hash | Set-Content (Join-Path $o 'save_after.txt')
 {clean}"""
     jid = f"cml-{a.tag}-{int(time.time())}"

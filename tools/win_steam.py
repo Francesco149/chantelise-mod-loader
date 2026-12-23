@@ -7,8 +7,8 @@
 3 s, restore + foreground it (exclusive mode: a real device loss → retail's Reset path).
 
 The HANDOFF "Steam exe on cutestation" recipe as one command: stage build/d3d8.dll + mods + cml_loader.cfg into
-C:\\orc-rhost\\cml-stage\\TAG, queue a job for the rhost runner (interactive session: a real D3D device) that
-copies them into the Steam game dir, starts recettear.exe with SteamAppId/SteamGameId=70400 (Steam adopts it, no
+C:\\cml-stage\\TAG, queue a job for the chantelise-foss rhost runner (interactive session: a real D3D device) that
+copies them into the Steam game dir, starts chantelise.exe with SteamAppId/SteamGameId=70420 (Steam adopts it, no
 launch-option chooser), waits, stops it, copies cml.log + every mods\\**\\*.bmp back to the stage dir and removes
 everything it added to the game dir (files that were already there are never touched).  Host: $RHOST_WIN
 (default win-wifi).  Default --out: /mnt/ephemeral/chantelise-mod-loader/win/TAG.
@@ -17,9 +17,9 @@ import argparse, os, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOST = os.environ.get("RHOST_WIN", "win-wifi")
-GAME = r"C:\Program Files (x86)\Steam\steamapps\common\Recettear"
-STAGE = r"C:\orc-rhost\cml-stage"
-QUEUE = r"C:\orc-rhost\queue"
+GAME = r"C:\Program Files (x86)\Steam\steamapps\common\Chantelise"
+STAGE = r"C:\cml-stage"
+QUEUE = r"C:\chf-rhost\queue"
 MOD_DIRS = [os.path.join(ROOT, "..", "chantelise-mods", "mods"), os.path.join(ROOT, "examples"), os.path.join(ROOT, "tests", "mods"),
             os.path.join(ROOT, "..", "chantelise-mods", "tools", "showcase")]
 
@@ -108,8 +108,8 @@ Copy-Item (Join-Path $s 'd3d8.dll') $g; Copy-Item (Join-Path $s 'cml_loader.cfg'
 if ($added -contains 'cml_mods.cfg') {{ Copy-Item (Join-Path $s 'cml_mods.cfg') $g }}
 $ff = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source; if (-not $ff) {{ $ff = Join-Path $env:LOCALAPPDATA 'Microsoft\\WinGet\\Links\\ffmpeg.exe' }}
 New-Item -ItemType Directory -Force (Join-Path $s 'out') | Out-Null
-$env:SteamAppId = '70400'; $env:SteamGameId = '70400'
-{grab0}$p = Start-Process -FilePath (Join-Path $g 'recettear.exe') -WorkingDirectory $g -PassThru
+$env:SteamAppId = '70420'; $env:SteamGameId = '70420'
+{grab0}$p = Start-Process -FilePath (Join-Path $g 'chantelise.exe') -WorkingDirectory $g -PassThru
 {alttab}$t0 = Get-Date   # until --secs, the game exits, or a mod writes done.txt
 while (((Get-Date) - $t0).TotalSeconds -lt {rest} -and -not $p.HasExited -and -not (Get-ChildItem (Join-Path $g 'mods') -Recurse -Filter done.txt)) {{ Start-Sleep -Milliseconds 500 }}
 {grab1}if (-not $p.HasExited) {{ Stop-Process -Id $p.Id -Force }}
