@@ -31,6 +31,12 @@ local co = coroutine.create(function()
   m.write_i32(SLOT + 0x20, n + 30); frames(20); shot('money')
   m.write_i32(SLOT + 0x20, n)
 
+  -- landing
+  frames(60); mod.input.inject(B); frames(12)
+  local lx, ly, lz = G.enemies.landing()
+  check('where she lands', lx ~= nil, ('%s %s %s from y %.2f, jump %d ground %.2f free %s'):format(tostring(lx), tostring(ly), tostring(lz), m.read_f32(0x9c48d94), m.read_i32(0x9c48c08), m.read_f32(0x9c48c10), tostring(G.map.free())))
+  shot('landing'); frames(40)
+
   -- enemies and the map
   m.write_u8(SLOT + 0x3ad4 + 2, 0)                          -- as if never cleared
   check('warp to the Path to the Ruins', go(2), G.map.name())
@@ -59,12 +65,6 @@ local co = coroutine.create(function()
   shot('spell')
   check('the spell while loading', seen and seen.name == 'Fire Ball' and seen.mix[3] == 1, seen and seen.name)
   frames(60)
-
-  -- landing
-  frames(60); mod.input.inject(B); frames(12)
-  local lx, ly, lz = G.enemies.landing()
-  check('where she lands', lx ~= nil, ('%s %s %s from y %.2f, jump %d ground %.2f free %s'):format(tostring(lx), tostring(ly), tostring(lz), m.read_f32(0x9c48d94), m.read_i32(0x9c48c08), m.read_f32(0x9c48c10), tostring(G.map.free())))
-  shot('landing'); frames(40)
 
   -- the alarm: beats counted, silent after the fifth
   heal(); frames(5); G.rules.beats(0)
