@@ -32,6 +32,15 @@
 Open: `modern-camera` belongs in `_default` of [M] `tools/registry/notes.json` once that file exists; the ray looks at every triangle (measure on the Deck in the largest place);
 a real DualShock and a real mouse by hand.
 
+## Integration run (all mods together, once G, Q, T, D are in)
+- `cml det` with every mod registered; masks for the camera's words (heap pointers, `0x9e9ff14`, drawing scratch) with the reason per word.
+- Camera: "Lock-on Picks: Nearest", "Turn to the Target: Fast" never tested; a run into a corner compared with stock; wall rays (4 a frame, 28 us per
+  1,300 triangles on maximus) timed on the Deck in the largest map.
+- Wardrobe: first-load times on the Deck (`cml.log`, `[assets] recolor`); the chapter 3 and sleeping pictures seen in the game.
+- UI: the pause menu's option pages at 16:10 / 16:9; the wide frame's corner touches "Play Time"; a nine-row pause list (Practice Mode).
+- [M] `tools/registry/notes.json` (versions, notes, `_default` = the mods a first setup turns on) -> `registry.json`; authors the same in every `mod.toml`.
+- A save made with all mods on loads in the vanilla exe. Windows: `tools/win_install.py`, `win_launcher.py`, `win_steam.py` ported, not yet run.
+
 ## Human queue
 - Camera by hand: a DualShock without Steam Input (no spin, stick turns, plug it in while playing); mouse speed on a real mouse; stick speed; one locked boss; is "Follow Her" wanted on by default?
 
