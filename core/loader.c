@@ -368,6 +368,16 @@ static void find_gamedir(HINSTANCE h) {
     strcpy(g_gamedir, ".\\");
 }
 
+// The game knows nothing of display scaling: at 150 % Windows tells it a 1080p screen is 1280x720 and stretches what it draws.  Real pixels
+// instead (dpiaware=0: as retail).  Before the first window; per monitor where Windows knows that, else for the whole system.
+static void dpi_aware(void) {
+    if (!config_get_bool("enabled", 1) || !config_get_bool("dpiaware", 1)) return;
+    HMODULE u = GetModuleHandleA("user32.dll");
+    BOOL (WINAPI *ctx)(HANDLE) = u ? (void *)GetProcAddress(u, "SetProcessDpiAwarenessContext") : NULL;
+    if (ctx && ctx((HANDLE)(intptr_t)-3)) return;   // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE
+    SetProcessDPIAware();
+}
+
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(h);
@@ -380,6 +390,8 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID reserved) {
         GetModuleFileNameA(NULL, host, MAX_PATH);
         ml_log("[loader] %s %s — attach host=%s packaging=%s pid=%lu", CML_ML_NAME, CML_ML_VERSION, host,
                edition_packaging(), (unsigned long)GetCurrentProcessId());
+        cfg_once();
+        dpi_aware();
     } else if (reason == DLL_PROCESS_DETACH) {
         if (reserved == NULL) lh_shutdown();   // explicit FreeLibrary only (process exit: loader-lock unsafe)
         if (g_real && reserved == NULL) FreeLibrary(g_real);

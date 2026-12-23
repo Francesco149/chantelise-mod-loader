@@ -10,6 +10,7 @@
 //   scale   = 1..4             render scale (d3d9): the game renders at base × scale, filtered down at Present
 //   vsync   = retail | on | off   retail = windowed immediate / fullscreen interval one
 //   refresh = Hz               exclusive only; 0 = the adapter default
+//   dpiaware = 1|0            1 = real pixels at a display scaling of 125 % and more; 0 = Windows stretches (retail)
 //   depth   = d24s8 | retail   d3d9: the game's depth buffer format (retail asks for D16)
 //   menubar = 0|1              keep retail's window menu (windowed; default 0 = stripped)
 //   overlay = 0|1              the ImGui dev overlay (d3d9; toggled with F10; default 1 = available, hidden)
