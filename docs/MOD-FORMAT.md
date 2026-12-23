@@ -20,6 +20,32 @@ plugged in or out while the game runs are followed (not in lockstep).
 | `mod.input.map(vk, bits \| 0)` | a key or mouse button (1 L, 2 R, 4 M) counts as these `PAD` bits, in the poll itself |
 | `mod.input.focused()` | the game's window is in front |
 
+## mod.game.camera ✅ (`tests/lua/camera.lua`)
+Two halves. **The heading is the game's**: walking is relative to it, so turning it changes play exactly as the game's camera buttons do. **The drawn view is the picture's
+only**: tilt, distance, field of view go in after `camera_tick()` and retail's view is put back when the frame is drawn, so the logic (who can be aimed at, how deep an actor
+is, which script looks where) never sees them; `rand()` is untouched. Angles in radians, + = to the right (button `0x400`).
+
+| call | what |
+|---|---|
+| `state()` | who has the camera: `"free"` (the player), `"hold"` (the stop of a heavy blow), `"scripted"`, `"fishing"`, `"down"`, `"event"`, `"menu"`, `"pause"`, `"loading"`, `"scene"` (not the field) |
+| `heading()`, `heading_target()` | `0x9e6dd7c`, and what it eases to (0.063 a tick), `0x9c48ee8` |
+| `turn(d)` | turn by d now, no easing, no lag; only while `"free"` (→ false else). With a target and `lock_follow{}`: looks beside it |
+| `set_heading(r[, snap])` | the heading to ease to; `snap` = be there |
+| `lock()`, `lock_target()`, `set_lock(i \| nil)` | the actor aimed at: number; `{index, kind, x, y, z}` |
+| `lock_follow{rate, offset} \| nil` | how fast the camera turns to the target (retail 0.063), radians beside it |
+| `override(fn[, {late = fn}])` → `off()` | `fn(p)` per drawn frame after retail's camera: edit `p.eye`, `p.look` `{x, y, z}`; `p.state`, `p.heading`, `p.cut` (it jumped: do not ease); return true to draw from it. Several: in the order they were registered. `late(p)`: per display refresh above 60 Hz, the pose between the last two frames at `p.alpha` |
+| `shown()`, `eye()`, `look()` | `{eye, look}` last drawn; retail's own |
+| `set_fov(deg \| nil)`, `fov()` | vertical, 20..100, stock 45: world, sprites, skinned models (their shader constant), `project()` while drawing |
+| `distance()`, `height()`, `look_height()`, `scripted()` | retail's 12, 3, 0.6 with a boss map's offsets; the flag `0x9b272e4` |
+| `ray(x, y, z, dx, dy, dz)` | nearest front face of the collision mesh → fraction, normal's y, material kind (7 = invisible); nil = free. Looks at every triangle: 28 µs for 1300 on a busy PC; a few a frame |
+| `ground(x, y, z)` | the floor under a point → y, normal's y; nil |
+| `project(x, y, z)` | → x, y on 640 × 480, in front? |
+| `wrap(a)` | an angle into −π..π |
+
+## mod.game.heroine ✅ (read only)
+`pos()`, `velocity()` → x, y, z; `facing()` (0 = +z; away from the camera = −heading); `ground()`, `on_ground()`, `in_water()`; `state()` → name, ticks in it, number (`free down blow1
+.. charge_darkness`, heroine.md "What she does"); `dodging()`, `health()`, `safe()` (ticks nothing can hit her), `equipment()` → [0..15].
+
 ## mod.ui.native ✅
 Pages in the game's own Options and pause menu, toasts, and drawing in the game's look (its window frame, letters, plates, hand and
 sounds). `core/lua/ui.lua`; test `tests/lua/ui.lua`, example `tests/mods/ui_demo`. Everything here is for the engine thread, which is where a

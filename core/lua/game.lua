@@ -52,7 +52,8 @@ function B.camera(mem, sym, hook, log, cfg_get, cfg_set, x)
   end
   -- who has the camera: "free" = the player, in the field
   function C.state()
-    if ri(0x9b27284) ~= 1 then return 'scene' end
+    local sc = ri(0x9b27284)
+    if sc ~= 1 then return sc == 9 and 'pause' or 'scene' end
     if ri(0x9dc0fdc) ~= 0 or ri(0x9dc0fe8) ~= 0 then return 'loading' end
     if ri(PAUSE) ~= 0 then return 'pause' end
     if ri(0x9b2728c) ~= 0 then return 'event' end
@@ -60,7 +61,8 @@ function B.camera(mem, sym, hook, log, cfg_get, cfg_set, x)
     if not (rf(0x9c48f44) > 0) then return 'down' end
     local d = ri(0x9c48ed0)
     if d >= 12 and d <= 18 then return 'fishing' end
-    if ri(SCRIPTED) ~= 0 or ri(0x9b273a4) ~= -1 or ri(HOLD) ~= 0 then return 'scripted' end
+    if ri(SCRIPTED) ~= 0 or ri(0x9b273a4) ~= -1 then return 'scripted' end
+    if ri(HOLD) ~= 0 then return 'hold' end              -- the stop of a heavy blow: a few ticks, nothing moves
     return 'free'
   end
 
@@ -113,6 +115,8 @@ function B.camera(mem, sym, hook, log, cfg_get, cfg_set, x)
   local ROT_X, ROT_Y, MUL = ffi.cast(D3, 0x4810c1), ffi.cast(D3, 0x48115d), ffi.cast(D3M, 0x4806e0)
   local VIEW_MADE = ffi.cast(FN_VOID, 0x401640)
   local FP = ffi.typeof('float *')
+  local PERSP = ffi.cast(ffi.typeof('void *(__stdcall *)(float *, float, float, float, float)'), 0x481733)
+  local pm = ffi.new('float[16]')
   local function put(p)
     local e, l = p.eye, p.look
     for k = 0, 2 do wf(V_EYE + 4 * k, e[k + 1]); wf(V_LOOK + 4 * k, l[k + 1]) end
@@ -172,9 +176,11 @@ function B.camera(mem, sym, hook, log, cfg_get, cfg_set, x)
     end
     if fov and rf(FOV) == fov then
       wf(FOV, 45)
-      local m = 1 / math.tan(math.rad(22.5))
-      local k = m / rf(PROJ + 20)
-      wf(PROJ, rf(PROJ) * k); wf(PROJ + 20, m)
+      local asp = rf(PROJ + 20) / rf(PROJ)
+      if math.abs(asp - 4 / 3) < 1e-5 then asp = 4 / 3 end
+      PERSP(pm, 45 * 0.01745329238474369, asp, 1, 500)   -- the exe's own function: the bits retail would have left
+      if rf(0x9e88938 + 20) == rf(PROJ + 20) then wf(0x9e88938, pm[0]); wf(0x9e88938 + 20, pm[5]) end   -- the copy sun_draw() keeps
+      wf(PROJ, pm[0]); wf(PROJ + 20, pm[5])
     end
   end
   -- per display refresh (interp.c): the pose between the last two frames, then each layer's late(p)
@@ -182,7 +188,7 @@ function B.camera(mem, sym, hook, log, cfg_get, cfg_set, x)
   local function late(u)
     local a, b = before, shown
     if u < 0 then a, b, u = before2, before, u + 1 end
-    if not (a and b and shown and shown.own) then return end
+    if not (a and b and shown) then return end
     for k = 1, 3 do
       LP.eye[k] = a.eye[k] + (b.eye[k] - a.eye[k]) * u
       LP.look[k] = a.look[k] + (b.look[k] - a.look[k]) * u
@@ -232,13 +238,13 @@ function B.camera(mem, sym, hook, log, cfg_get, cfg_set, x)
   local at, hit = ffi.new('float[1]'), ffi.new('union { float f[24]; int32_t i[24]; }')
   -- the nearest front face on the way from (x, y, z) by (dx, dy, dz) → fraction, normal's y, material kind; nil = free
   function C.ray(px, py, pz, dx, dy, dz)
-    if C.state() == 'scene' or C.state() == 'loading' then return nil end
+    if ri(0x9b27284) ~= 1 or ri(0x9dc0fdc) ~= 0 then return nil end
     if RAY(px, py, pz, dx, dy, dz, at, hit) == 0 then return nil end
     return at[0], hit.f[1], ri(0x5e1520 + 152 * hit.i[4] + 3112992 * hit.i[5])
   end
   -- the ground under a point (searched from 1.5 above it, 28.5 down) → y, normal's y; nil = none
   function C.ground(px, py, pz)
-    if C.state() == 'scene' or C.state() == 'loading' then return nil end
+    if ri(0x9b27284) ~= 1 or ri(0x9dc0fdc) ~= 0 then return nil end
     ffi.fill(hit, 96)
     if GROUND(px, py, pz, hit) ~= 1 then return nil end
     return hit.f[3], hit.f[1]

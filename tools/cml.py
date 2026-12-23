@@ -270,7 +270,7 @@ def cmd_up(a):
     shutil.copy(os.path.join(STAGED, "chante.ini"), d)
     if getattr(a, "ini", None):
         set_ini(os.path.join(d, "chante.ini"), a.ini)
-    for it in a.put or []:                    # small files for a test (a boot state, a cfg)
+    for it in getattr(a, "put", None) or []:                    # small files for a test (a boot state, a cfg)
         n, _, txt = it.partition("=")
         open(os.path.join(d, n), "w").write(txt.replace("\\n", "\n"))
     try:

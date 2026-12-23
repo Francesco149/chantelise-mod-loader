@@ -27,6 +27,7 @@ static int       g_keepactive;
 // key state: down[vk] live; acc = went down since the last frame begin; pressed = latched for this frame
 static uint8_t g_down[256], g_acc[256], g_pressed[256];
 static int g_mx, g_my, g_mbtn, g_acc_dx, g_acc_dy, g_acc_wheel, g_dx, g_dy, g_wheel, g_captured;
+static int g_centred, g_nraw, g_abs, g_absx, g_absy;   // raw mouse reports seen; the last absolute one
 static uint16_t g_real, g_final, g_consume, g_inject;
 static uint8_t  g_block[256];   // keys whose retail bindings are cut at the poll while held (mod.input.block)
 static int      g_nblock;
@@ -92,6 +93,15 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (!g_captured) {
             int x = (short)LOWORD(l), y = (short)HIWORD(l);
             g_acc_dx += x - g_mx; g_acc_dy += y - g_my; g_mx = x; g_my = y;
+        } else if (!g_nraw && GetForegroundWindow() == g_hwnd) {   // no raw report ever came (some X servers): the pointer, put back each time
+            RECT rc; GetClientRect(g_hwnd, &rc);
+            int cx = rc.right / 2, cy = rc.bottom / 2, x = (short)LOWORD(l), y = (short)HIWORD(l);
+            if (x != cx || y != cy) {
+                if (g_centred) { g_acc_dx += x - cx; g_acc_dy += y - cy; }
+                POINT c = { cx, cy };
+                ClientToScreen(g_hwnd, &c); SetCursorPos(c.x, c.y);
+                g_centred = 1;
+            }
         }
         break;
     case WM_LBUTTONDOWN: g_mbtn |= 1; g_acc[VK_LBUTTON] = 1; break;
@@ -104,8 +114,17 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_INPUT: {
         RAWINPUT ri; UINT n = sizeof ri;
         if (g_captured && GetRawInputData((HRAWINPUT)l, RID_INPUT, &ri, &n, sizeof(RAWINPUTHEADER)) != (UINT)-1 &&
-            ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
-            g_acc_dx += ri.data.mouse.lLastX; g_acc_dy += ri.data.mouse.lLastY;
+            ri.header.dwType == RIM_TYPEMOUSE) {
+            const RAWMOUSE *rm = &ri.data.mouse;
+            g_nraw++;
+            if (!(rm->usFlags & MOUSE_MOVE_ABSOLUTE)) { g_acc_dx += rm->lLastX; g_acc_dy += rm->lLastY; }
+            else {                                    // remote desktops, virtual machines, tablets: 0..65535 over the screen
+                int v = rm->usFlags & MOUSE_VIRTUAL_DESKTOP;
+                int x = MulDiv(rm->lLastX, GetSystemMetrics(v ? SM_CXVIRTUALSCREEN : SM_CXSCREEN), 65535);
+                int y = MulDiv(rm->lLastY, GetSystemMetrics(v ? SM_CYVIRTUALSCREEN : SM_CYSCREEN), 65535);
+                if (g_abs) { g_acc_dx += x - g_absx; g_acc_dy += y - g_absy; }
+                g_abs = 1; g_absx = x; g_absy = y;
+            }
         }
         break;
     }
@@ -196,6 +215,7 @@ static int l_mouse(lua_State *L) {
     lua_pushinteger(L, g_dy); lua_setfield(L, -2, "dy");
     lua_pushinteger(L, g_mbtn); lua_setfield(L, -2, "buttons");
     lua_pushinteger(L, g_wheel); lua_setfield(L, -2, "wheel");
+    lua_pushinteger(L, g_nraw); lua_setfield(L, -2, "reports");
     return 1;
 }
 // mod.input.mouse_pending() -> {dx, dy}: raw / cursor motion since the last input tick latched it (S10.1: a camera
@@ -213,7 +233,7 @@ static int l_capture(lua_State *L) {
     RegisterRawInputDevices(&rid, 1, sizeof rid);
     ShowCursor(on ? FALSE : TRUE);
     clip_to_client(on);
-    g_captured = on;
+    g_captured = on; g_abs = g_centred = 0;
     lua_pushboolean(L, g_captured);
     return 1;
 }
