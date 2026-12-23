@@ -30,17 +30,62 @@ LISTING = r"""function Listing($root) {
 }
 """
 
-IDLE = r"""Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices;
-public static class CmlIdle {
+# The owner may be at the PC.  CmlPc: how long nobody touched it; Watch(folder): a thread that mutes every sound session of a program in
+# `folder` from its first moment and, with takesScreen, ends that program as soon as somebody touches the PC (four inputs within 3 s: a program
+# that goes full screen makes one itself, which is noted in _input.txt so that it doesn't count as the owner's); Quiet(): after the programs are
+# gone, takes the mute off again (Windows remembers it per exe: a player's own copy would stay silent for good).
+PC = r"""Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading;
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class CmlDevEnum {}
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ICmlEnum { [PreserveSig] int a(); [PreserveSig] int Default(int flow, int role, out ICmlDev d); }
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ICmlDev { [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+[ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ICmlMgr { [PreserveSig] int a(); [PreserveSig] int b(); [PreserveSig] int Sessions(out ICmlList l); }
+[ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ICmlList { [PreserveSig] int Count(out int n); [PreserveSig] int Get(int i, [MarshalAs(UnmanagedType.IUnknown)] out object s); }
+[ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ICmlSes { [PreserveSig] int a(); [PreserveSig] int b(); [PreserveSig] int c(); [PreserveSig] int d(); [PreserveSig] int e(); [PreserveSig] int f(); [PreserveSig] int g(); [PreserveSig] int h(); [PreserveSig] int i(); [PreserveSig] int j(); [PreserveSig] int k(); [PreserveSig] int Pid(out int pid); }
+[ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ICmlVol { [PreserveSig] int a(); [PreserveSig] int b(); [PreserveSig] int SetMute(int m, IntPtr ctx); [PreserveSig] int GetMute(out int m); }
+[ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ICmlMeter { [PreserveSig] int Peak(out float p); }
+public static class CmlPc {
+  public static List<string> Peaks = new List<string>();   // "SECONDS PEAK" of the watched programs ten times a second, as they play it (the mute comes after)
+  static DateTime t0, tp;
   [StructLayout(LayoutKind.Sequential)] struct L { public uint s, t; }
   [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref L l);
   [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int s);
-  public static uint Seconds() { L l = new L(); l.s = 8; GetLastInputInfo(ref l); return unchecked((uint)Environment.TickCount - l.t) / 1000; }
-  public static int State() { int s; SHQueryUserNotificationState(out s); return s; }
+  static uint Last() { L l = new L(); l.s = 8; GetLastInputInfo(ref l); return l.t; }
+  const string Note = @"C:\cml-stage\_input.txt";   // "TICK EARLIER": the input at TICK was a test's own, the owner's last one was at EARLIER
+  static uint Owner() { uint t = Last(); try { var a = System.IO.File.ReadAllText(Note).Split(' '); if (uint.Parse(a[0]) == t) return uint.Parse(a[1]); } catch { } return t; }
+  public static uint Idle() { return unchecked((uint)Environment.TickCount - Owner()) / 1000; }
+  public static int State() { int s; SHQueryUserNotificationState(out s); return s; }   // 2 = a full-screen program, 3 = Direct3D full screen, 4 = presentation
+  public static string Taken(int minutes) { int s = State(); return Idle() < minutes * 60 ? "somebody used the PC " + Idle() + " s ago" : s >= 2 && s <= 4 ? "a full-screen program is running (state " + s + ")" : ""; }
+  static List<object> held = new List<object>(); static HashSet<int> seen = new HashSet<int>(); static bool on; static Thread th; static uint mark, before; static volatile bool own, person; static Queue<DateTime> inputs = new Queue<DateTime>();
+  public static string Log = "";
+  public static void Mine(Action input) { own = true; input(); Thread.Sleep(200); mark = Last(); own = false; }   // input the test makes itself
+  static bool In(int pid, string dir, out Process p) { p = null; try { p = Process.GetProcessById(pid); return p.MainModule.FileName.StartsWith(dir, StringComparison.OrdinalIgnoreCase); } catch { return false; } }
+  static void Sweep(string dir) {
+    ICmlDev d; if (((ICmlEnum)new CmlDevEnum()).Default(0, 1, out d) != 0) return;
+    Guid iid = typeof(ICmlMgr).GUID; object o; if (d.Activate(ref iid, 23, IntPtr.Zero, out o) != 0) return;
+    ICmlList l; if (((ICmlMgr)o).Sessions(out l) != 0) return;
+    int n; l.Count(out n);
+    for (int i = 0; i < n; i++) {
+      object s; if (l.Get(i, out s) != 0) continue; int pid; ((ICmlSes)s).Pid(out pid); Process p;
+      if (pid == 0 || !In(pid, dir, out p)) continue;
+      int m; ((ICmlVol)s).GetMute(out m);
+      if (m == 0) ((ICmlVol)s).SetMute(1, IntPtr.Zero);
+      if (seen.Add(pid)) { held.Add(s); Log += "sound of pid " + pid + (m == 0 ? ": muted from outside; " : ": muted itself; "); }
+    } }
+  public static void Watch(string dir, bool takesScreen) {
+    t0 = tp = DateTime.Now; before = Owner(); mark = Last(); on = true; dir = dir.TrimEnd((char)92) + (char)92;
+    th = new Thread(() => { while (on) {
+      try { Sweep(dir); } catch (Exception e) { if (!Log.Contains(e.Message)) Log += e.Message + "; "; }
+      if (!own && Last() != mark) { mark = Last(); inputs.Enqueue(DateTime.Now); }
+      while (inputs.Count > 0 && (DateTime.Now - inputs.Peek()).TotalSeconds > 3) inputs.Dequeue();
+      if (inputs.Count >= 4) person = true;
+      if ((DateTime.Now - tp).TotalMilliseconds >= 100) { tp = DateTime.Now; float top = 0; foreach (var s in held) { float v; if (((ICmlMeter)s).Peak(out v) == 0 && v > top) top = v; } Peaks.Add(((tp - t0).TotalSeconds).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " " + top.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture)); }
+      if (takesScreen && person) { Log += "STOPPED: somebody touched the PC; "; foreach (var p in Process.GetProcesses()) { Process q; if (In(p.Id, dir, out q)) { try { q.Kill(); } catch {} } } on = false; }
+      Thread.Sleep(15); } });
+    th.IsBackground = true; th.SetApartmentState(ApartmentState.MTA); th.Start(); }
+  public static string Quiet() { on = false; if (th != null) th.Join(2000); Thread.Sleep(300); foreach (var s in held) ((ICmlVol)s).SetMute(0, IntPtr.Zero); held.Clear(); if (!person) try { System.IO.File.WriteAllText(Note, Last() + " " + before); } catch { } return Log + (person ? "somebody used the PC meanwhile" : ""); }
 }
 '@
-$idle = [CmlIdle]::Seconds(); $state = [CmlIdle]::State()   # 2 = a full-screen program, 3 = Direct3D full screen, 4 = presentation
 """
 
 
@@ -111,15 +156,21 @@ def job(name, text, secs=200):
     return out
 
 
+def takes_screen(cfg):
+    """Do these cml_loader.cfg lines cover the desktop?"""
+    return any(kv in ("display=borderless", "display=exclusive") for kv in cfg)
+
+
+def watch(folder, screen):
+    """For the head of a job that starts a game in `folder`: the sound watch, and with `screen` a look whether the PC is free (exit 9 = not)."""
+    return PC + ("$t = [CmlPc]::Taken(10); if ($t) { \"SCREEN TAKEN: $t\"; exit 9 }\n" if screen else "") + f"[CmlPc]::Watch({folder}, ${str(bool(screen)).lower()})\n"
+
+
 def screen_free(minutes=10):
     """(True / False, why): may a test take the screen?"""
-    out = job("idle", IDLE + '"$idle $state"', 60).split()
-    idle, state = int(out[-2]), int(out[-1])
-    if idle < minutes * 60:
-        return False, f"somebody used the PC {idle} s ago"
-    if state in (2, 3, 4):
-        return False, f"a full-screen program is running (state {state})"
-    return True, f"unused for {idle // 60} min"
+    out = job("idle", PC + f"'=' + [CmlPc]::Taken({minutes}); [CmlPc]::Idle()", 60).splitlines()
+    why = next(l for l in out if l.startswith("="))[1:]
+    return not why, why or f"unused for {int(out[-1]) // 60} min"
 
 
 def my_ip():
