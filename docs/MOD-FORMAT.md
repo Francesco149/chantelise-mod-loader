@@ -13,9 +13,23 @@ Inherited unchanged unless a row below says so: `mod.on_tick on_frame on_present
 | name | what |
 |---|---|
 | `mod.screen` | `info()` {out_w, out_h, scale, aspect, wide, display, vsync, backend}, `shot(path [, 'output' \| 'game'])`, `presents()`, `resets()`, `applied()` (live changes without a Reset), `reload_hud()`, `lose_device()` (test) |
-| `mod.gfx` | `apply{display, width, height, scale, aspect, fullbg, hud, vsync, refresh}` live, `wanted()` {…, pending}, `monitor()`, `modes()`; `interp()`, `interp_set{fps, census}`, `interp_trace(n)`, `interp_replay(alpha, path)` (tests) |
+| `mod.gfx` | `apply{display, width, height, scale, aspect, fullbg, hud, vsync, refresh}` live, `wanted()` {…, pending}, `monitor()`, `modes()`; `interp()`, `interp_set{fps, census, even}`, `interp_trace(n)`, `interp_replay(alpha, path)` (tests; "Even motion" below) |
 | `mod.input` | also `key(vk) pressed(vk) mouse_pending() capture(on) mask() pad() consume(bits) inject(bits) block(vk, on)`, the bit tables `PAD` (the game's) and `XPAD` (the pad's) |
 | `mod.lockstep` | tests only: `active() frame() hash() dump(path) draw(on)` (`core/lockstep.h`) |
+
+## Even motion below 60 Hz: mod.gfx.interp ✅ (`tests/lua/even.lua`, `tests/even.py`)
+How it works: `GRAPHICS.md` "Below 60 Hz". For tests and measurements; `even=` in `cml_loader.cfg` is the player's switch.
+
+| field of `interp()` | what |
+|---|---|
+| `even` | the setting (`even=`, `interp_set`) |
+| `even_on` | in effect now: `pace.c` has a cap and nothing above 60 Hz interpolates. Each tick's draws are recorded, not drawn; the picture shown is the one of its own moment |
+| `lag` | ms: moment shown = the refresh minus `lag`; settles just over the longest age of a newest tick at its refresh |
+| `shown` | pictures made for a refresh since the start, a count |
+| `shown_exact` | of those, the newest tick's as drawn, no blend (after-image, pause, cross-fade, a cut, no pair to blend) |
+| `golive` | frames whose kept-back draws were drawn after all: the game needed what is in the target or drew elsewhere |
+
+`interp_set{ even = bool }`: from the next Present, until the game ends (nothing is saved). `interp_trace(n)` `st`: the moment each picture shows.
 
 ## Pads and mod.input ✅ (`tests/pads.sh`)
 The loader hands retail every DirectInput pad in the Xbox layout (`core/pads.c`; `padfix = 0` in `cml_loader.cfg` = as retail reads it). Retail takes Rx and Rz past ±900 for

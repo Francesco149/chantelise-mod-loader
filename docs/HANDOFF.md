@@ -10,7 +10,7 @@ All pieces are built and work together: loader, launcher, five mods ([M] = `../c
 | pages, toasts, drawing | done | MOD-FORMAT "mod.ui.native" |
 | camera, input | done | [M] `docs/mods/modern-camera.md` |
 | wardrobe, quality of life, treasure guide | done | [M] `docs/mods/*.md` |
-| Steam Deck; even motion below 60 Hz (piece E: `core/interp.c`, `core/pace.c`) | done; E running | `STEAMDECK.md` |
+| Steam Deck; even motion below 60 Hz (piece E: `core/interp.c`, `core/pace.c`) | done | `STEAMDECK.md`, `GRAPHICS.md` "Below 60 Hz" |
 | opening movie | done: visible on every system, any button skips it, `opening = auto / stock / off` | `core/movie.h` |
 | launcher, release, Windows | done | `launcher/README.md`, `TESTING.md` |
 | all of it together | done 2026-12-23: `tests/suite.py`, `tests/look.py`, `cml replay` | `TESTING.md`, `DESIGN.md` "Mods beside each other" |
@@ -28,7 +28,7 @@ Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader
 ## Human queue (ranked: what holds the release first)
 1. **Camera by hand** on a real pad and mouse: stick and mouse speed, one locked boss, a DualShock without Steam Input (no spin; plug it in while playing). Is "Follow Her" wanted on by default? "Triggers" (L2 lock on, R2 magic) too?
 2. **Windows by eye and ear**: "Chantelise (modded)" (borderless, 144 Hz, sound on); true full screen with Alt+Tab.
-3. **Deck by hand**: sleep and wake in a map; feel of sticks and right pad; ten minutes at 40 Hz; a track's first loop (0.1 s is cut); LB held at the start; unplugged `deck power --secs 300` in town.
+3. **Deck by hand**: sleep and wake in a map; feel of sticks and right pad; ten minutes at 40 Hz (does it feel smooth, is the step during a hit noticeable); a track's first loop (0.1 s is cut); LB held at the start; unplugged `deck power --secs 300` in town.
 4. **Quality of life**: are five beeps right for the alarm (nobody has heard it)? Die to a boss: Yes, then No. A few fights with Stone Order and Automatic Pick-Up on.
 5. **Texts and taste**: the guide's hints (nudge, answer), the nine outfits.
 
