@@ -49,6 +49,8 @@ a real DualShock and a real mouse by hand.
 
 ## Human queue
 - Camera by hand: a DualShock without Steam Input (no spin, stick turns, plug it in while playing); mouse speed on a real mouse; stick speed; one locked boss; is "Follow Her" wanted on by default?
+- Quality of life by hand: five beeps the right length for the low-health alarm (nobody has heard it: tests are muted)? Die to a boss, Yes, then No. A few fights with
+  Stone Order and Automatic Pick-Up on.
 
 ## Decisions (main session, 2026-12-23)
 - Most wanted by players, in order: camera; pads that spin the camera; mouse; full screen crash; defeat = back to town; money grind; unexplained rules and chest
