@@ -25,6 +25,7 @@ enum { BG_AUTO, BG_PILLAR, BG_COVER, BG_STRETCH };
 static int   g_on;
 static float g_vw, g_h;      // retail's view (game px): view_w × game_h
 static float g_ox, g_sx;     // centre offset, full-width stretch
+static int   g_open;         // mod.screen.anchor('T'): centred like 'C', not cut to the 4:3 column (marks on things of the 3D world)
 static char  g_force;        // mod.screen.anchor: the side of every non-full quad drawn while set (0 = the table decides)
 static float g_hud = 1.0f;   // HUD anchors: fraction of the margin to move (hud= %)
 static uint8_t g_tag[EN_NQUADS];   // per quad of retail's batch: the side its CODE rule gave it (0 = none)
@@ -676,7 +677,7 @@ static char remap_group(uint8_t *v, uint32_t n, uint32_t stride) {
         dx = g_ox * (1.0f + g_hud * t);
     }
     int vis = 1;
-    if (act == A_CENTRE && g_clip) vis = clip_group(v, n, stride, lo, hi) != 2;
+    if (act == A_CENTRE && g_clip && !g_open) vis = clip_group(v, n, stride, lo, hi) != 2;
     g_census[act == A_STRETCH ? 4 : act == A_CENTRE ? 5 : 1]++;
     if (act != A_CENTRE) g_margins_used = 1;
     for (uint32_t i = 0; i < n; i++) {
@@ -801,4 +802,4 @@ void wide_frame(void) {
 
 void wide_reload_rules(void) { load_rules(); g_rules_loaded = 1; }
 
-void wide_force(char side) { g_force = (side == A_LEFT || side == A_RIGHT || side == A_CENTRE) ? side : 0; }
+void wide_force(char side) { g_open = side == 'T'; if (g_open) side = A_CENTRE; g_force = (side == A_LEFT || side == A_RIGHT || side == A_CENTRE) ? side : 0; }

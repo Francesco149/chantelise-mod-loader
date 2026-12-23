@@ -258,20 +258,29 @@ function B.money(mem, _, hook, log)
     end })
   end
   -- things within 2.5 are taken by themselves as with a Backscratcher (items), coins fly to her as with a Cat Statue
-  -- (coins).  Call it every tick: the game sets both anew when the pause menu closes.  Off = what she wears counts again
-  local forced
+  -- (coins).  Call it every tick: the game sets both words anew from what she wears when the pause menu closes.  The game
+  -- only asks "not 0", so ours is a 2: it is never taken for something worn.  Unlike the Backscratcher: nothing through a
+  -- wall, nothing while a script holds her
+  local ITEMS, COINS, pick_hooked = 0x9c48f0c, 0x9c48f10, false
+  local t, hit = ffi.new('float[1]'), ffi.new('char[128]')
+  local function wall_between(i)
+    local f = mem.read_f32
+    local it = 0x9cd2808 + 128 * i
+    local x, y, z = f(0x9c48d90), f(0x9c48d94) + 1, f(0x9c48d98)
+    return ffi.cast('int (__cdecl *)(float, float, float, float, float, float, float *, void *)', 0x42f110)(
+             x, y, z, f(it) - x, f(it + 4) + .6 - y, f(it + 8) - z, t, hit) ~= 0
+  end
   function M.auto_pickup(items, coins)
-    if items or coins then
-      if items then mem.write_i32(0x9c48f0c, 1) end
-      if coins then mem.write_i32(0x9c48f10, 1) end
+    for at, on in pairs({ [ITEMS] = items, [COINS] = coins }) do
+      local v = r(at)
+      if on and v == 0 then mem.write_i32(at, 2) elseif not on and v == 2 then mem.write_i32(at, 0) end
     end
-    local now = (items and 1 or 0) + (coins and 2 or 0)
-    if forced and forced ~= now then
-      ffi.cast(V_V, 0x46e070)()
-      if items then mem.write_i32(0x9c48f0c, 1) end
-      if coins then mem.write_i32(0x9c48f10, 1) end
+    if items and not pick_hooked then
+      pick_hooked = true
+      hook.callsite(0x471826, { pre = function(c)                    -- hertick.c pickups(): the nearest thing is about to be taken
+        if r(ITEMS) == 2 and (r(SCRIPT_PAD) ~= -1 or wall_between(r(0x9c48dc0))) then c.skip = true end
+      end })
     end
-    forced = now ~= 0 and now or nil
   end
   return M
 end
