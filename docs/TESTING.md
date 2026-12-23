@@ -30,6 +30,11 @@ mod's `*.txt` while a `det` runs: each side copies it.
 Proven 2026-12-23 with `cml replay` (same `rand()` and scene at the last tick as in retail): without mods leg-16-palace (40575 ticks), leg-02-town-terran1 (26784); all five mods, an outfit on: shop, title-pages,
 pause-pages, map-teller, leg-15-town-ch5, leg-09, leg-10, leg-16; without the guide's menu row: leg-01 (18369, its save.dat byte for byte the vanilla one), leg-18.
 
+Same day, `cml det` with everything on and an outfit, whole data section: title-pages, pause-pages, shop, leg-16-palace (20000), leg-19-showdown (63200: the last bosses, the staff roll, back to the title)
+identical; presets Stock over shop and leg-16-palace identical. Masks and their reasons: `tests/lockstep/env-draw.txt`.
+Price of all five mods on the main thread (maximus, nothing drawn, leg-16): 1.5 to 2.4 ms a frame without, 2.1 to 3.1 with. Memory over leg-14-wyvern (150200 ticks, 42 minutes of play): 672 to 703 MB
+with, 674 to 700 without, Lua 2 to 3 MB, not growing.
+
 Proven identical 2026-12-23: 4:3 against 16:9 over `pause-pages shop title-pages leg-15-town-ch5 map-teller` and the Volcanicrab fight (`--base tour`); replays over `shop` and the same fight.
 Short scenarios: `title-pages`, `pause-pages`, `shop`, `map-teller`, `leg-15-town-ch5`, `title-newgame-rd` (1000 to 2200 frames).
 

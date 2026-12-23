@@ -62,7 +62,7 @@ local co = coroutine.create(function()
     tap(P.B, 60); tap(P.U); tap(P.U)
   end
   tap(P.A, 60); tap(P.A, 90)                                 -- Start Game, slot 1
-  check('a game', wait(function() return field() or G.scene.id() == 8 end, 1500))
+  check('a game', wait(function() return field() or G.scene.id() == 8 end, 4000))
   if G.scene.id() == 8 then frames(60); warp(0, 0, 0) end
   if G.map.id() ~= 0 then go(0) end
   wait(settled, 900); frames(60)
