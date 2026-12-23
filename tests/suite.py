@@ -21,6 +21,8 @@ T = {
     "qol_retry": dict(mods="qol", save=SAVE, cfg=[]),
     "qol_rows": dict(mods="qol", save=SAVE, cfg=WIDE),
     "qol_hud": dict(mods="qol", save=SAVE, cfg=["width=1280", "height=720", "aspect=fill", "hud=100"], modcfg=["qol.boss_gauge=true"]),
+    "qol_lessons": dict(mods="qol", movie="leg-01-plains", cut=3340, cfg=["draw=0", "width=160", "height=120"]),
+    "camera_lesson": dict(mods="modern-camera", movie="leg-01-plains", cut=2700, cfg=["draw=0", "width=160", "height=120"]),
     "together": dict(mods="", save=SAVE, cfg=WIDE),
     "mouse_jump": dict(mods="", save=SAVE, cfg=WIDE),
     "gfx": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),

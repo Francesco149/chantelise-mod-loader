@@ -23,6 +23,7 @@ fill; send 'axis RY -30000'; send 'hold R3'; sleep 0.6; send 'release R3'; send 
 ok "right stick held and pushed (the camera's zoom)" "$(row)" "0 1 2"
 set_ off
 ok "a lesson with the pad" "$(L "return qol.real_buttons('Now press Button 3<BR>(keyboard C)!')")" "Now press X!"
+ok "the camera lesson with the pad" "$(L "return modern_camera.lesson('If you\\'re using a gamepad,') == nil and modern_camera.lesson('or with the right-hand<BR>joystick!')")" "or with the right stick!<BR>Push it up or down to<BR>tilt the view, sis!"
 [ -n "$SHOT" ] && tools/cml shot "$R" "$SHOT" >/dev/null
 send quit; tools/cml down "$R" >/dev/null
 exit $bad
