@@ -124,7 +124,7 @@ function B.hud(mem)
   end
   -- the gauges are up: no bars, no banner, past the first lesson
   function M.up()
-    return r(SCENE) == 1 and r(0x52764c) ~= 0 and r(STAGE) >= 2 and f(0x9b272a0) == 0 and not (r(STORY) ~= 0 and r(0x9b27398) < 800)
+    return r(SCENE) == 1 and r(0x52764c) ~= 0 and r(STAGE) ~= 0 and r(STAGE) ~= 1 and f(0x9b272a0) == 0 and not (r(STORY) ~= 0 and r(0x9b27398) < 800)
        and not (r(SURVIVAL) ~= 0 and r(0x9b272c0) < 160)
   end
   -- drawing with the HUD's own pictures (bmp/pc_gage.tga, 512 x 512), inside a drawing pass only
@@ -374,14 +374,14 @@ function B.defeat(mem, _, hook, log)
     return true
   end
   -- the game's Yes / No box: ask(text) opens it on Yes; answer() once a tick from on_tick: nil open, true, false, or
-  -- 'closed'; draw() inside a drawing pass
+  -- 'closed'.  Drawn by the mod (its own picture is only loaded with a shop): box() → { open 0..1, no = the hand is on No }
   local buf = ffi.new('char[256]')
   function M.ask(text) ffi.copy(buf, text:sub(1, 255)); ffi.cast(V_S, 0x4798f0)(buf) end
   function M.answer()
     local a = ffi.cast(V_I, 0x479930)(1)
     if a == 1 then return true elseif a == 2 then return false elseif a == 0 then return 'closed' end
   end
-  function M.draw() ffi.cast(V_V, 0x479a40)() end
+  function M.box() return { open = math.min(1, r(0x9e8bb68) / 8), no = r(0x9e88de4) ~= 0 } end
   return M
 end
 

@@ -32,8 +32,8 @@ local co = coroutine.create(function()
   m.write_i32(SLOT + 0x20, n)
 
   -- enemies and the map
+  m.write_u8(SLOT + 0x3ad4 + 2, 0)                          -- as if never cleared
   check('warp to the Path to the Ruins', go(2), G.map.name())
-  m.write_u8(SLOT + 0x3ad4 + 2, 0)
   frames(60)
   local l = G.enemies.list()
   check('enemies are listed', #l > 0, #l)
@@ -44,10 +44,11 @@ local co = coroutine.create(function()
   check('two are left', #G.enemies.list() == 2 or G.map.cleared(), #G.enemies.list())
 
   -- the locked target
-  m.write_i32(0x9c48ee0, l[1].index); frames(5); heal()
-  check('the target', G.enemies.target() and G.enemies.target().index == l[1].index)
+  tap(0x80, 6); heal()
+  check('the target', G.enemies.target() ~= nil, G.enemies.target() and G.enemies.target().index)
   local e = G.enemies.target()
-  if e then m.write_f32(0x9c48d90, e.x + 4); m.write_f32(0x9c48d98, e.z); heal(); frames(40); heal(); m.write_i32(0x9c48ee0, l[1].index); frames(3); shot('target') end
+  if e then m.write_f32(0x9c48d90, e.x + 4); m.write_f32(0x9c48d98, e.z); heal(); frames(40); heal(); frames(3)
+    check('it is within reach', G.enemies.in_reach(G.enemies.target())); shot('target') end
 
   -- stones: the row turns, the spell has a name
   for i, k in ipairs({ 2, 0, 2, 3, 1, 1 }) do m.write_i32(0x9c48dc4 + 4 * (i - 1), k) end
@@ -60,7 +61,10 @@ local co = coroutine.create(function()
   frames(60)
 
   -- landing
-  tap(B, 8); shot('landing'); frames(40)
+  frames(60); mod.input.inject(B); frames(12)
+  local lx, ly, lz = G.enemies.landing()
+  check('where she lands', lx ~= nil, ('%s %s %s from y %.2f, jump %d ground %.2f free %s'):format(tostring(lx), tostring(ly), tostring(lz), m.read_f32(0x9c48d94), m.read_i32(0x9c48c08), m.read_f32(0x9c48c10), tostring(G.map.free())))
+  shot('landing'); frames(40)
 
   -- the alarm: beats counted, silent after the fifth
   heal(); frames(5); G.rules.beats(0)
@@ -84,7 +88,7 @@ local co = coroutine.create(function()
   check('No: the town', wait(function() return G.defeat.ticks() == 0 and settled() end, 1200) and G.map.id() == 0, G.map.name())
 
   -- the shop
-  m.write_i32(0x9b27284, 6); ffi.cast('void (__cdecl *)(void)', 0x458b10)()
+  m.write_f32(0x9c48d90, -34); m.write_f32(0x9c48d98, -12); frames(20); tap(A, 5)
   check('the shop opens', wait(function() return G.scene.id() == 6 and not G.scene.loading() end, 600)); frames(150)
   shot('shop')
   local id = G.shop.selected()

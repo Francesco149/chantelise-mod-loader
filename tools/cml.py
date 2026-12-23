@@ -654,6 +654,9 @@ def det_reuse(tag):
     return res, [l for l in log if l.startswith("hash f")], os.path.join(keep, f"{tag}.cmld")
 
 
+DET = "det"             # det --name: the run (and <name>-out) of this proof, so that two agents can prove at once
+
+
 def det_run(name, a, mods, save, cfg=None):
     ns = argparse.Namespace(run=name, exe="unpacked", mods=mods, save=save, cfg=(a.cfg or []) + (cfg or []), no_proxy=False, settle=0,
                             modcfg=getattr(a, "modcfg", None),
@@ -687,6 +690,8 @@ def det_run(name, a, mods, save, cfg=None):
 
 def cmd_det(a):
     """replay MOVIE with and without --mods (or twice the same: --calibrate / no --mods) and compare state"""
+    global DET
+    DET = a.name
     save = a.save or (movie_save(a.movie) if a.movie else None) or "@fresh"
     sides = [("base", a.base or "", a.cfg_a), ("mod", a.mods or a.base or "", a.cfg_b)]
     if a.calibrate:
@@ -789,6 +794,7 @@ def main():
     p.add_argument("--cfg-a", nargs="*", help="base side only (e.g. backend=d3d8)")
     p.add_argument("--cfg-b", nargs="*", help="mod side only (e.g. backend=d3d9 scale=2)")
     p.add_argument("--calibrate", action="store_true")
+    p.add_argument("--name", default="det", help="run name (another agent may be using `det`)")
     p.add_argument("--reuse", action="store_true", help="don't replay: re-judge the last det-out dumps (same args)")
     p.add_argument("--also-dump", type=lambda v: [int(x) for x in v.split(",")], default=[], help="F,F: extra dumps diffed too")
     p.add_argument("--timeout", type=float, default=900); p.set_defaults(f=cmd_det)
