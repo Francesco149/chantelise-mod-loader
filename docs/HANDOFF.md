@@ -80,6 +80,7 @@ The owner's copy: `C:\cml-play`, desktop shortcut "Chantelise (modded)".
   riddles; lock-on and depth ([M] `docs/research/community.md`). Pieces C, G, Q cover them; a **treasure guide** (piece T: chest state per area, hints in steps:
   nudge, solution, live progress; where the story goes next) follows once U and Q's `mod.game.map` are in master.
 - Defaults: conveniences on, anything that touches balance off, preset "Stock" = nothing changed.
+- First Windows setup: `scale=2` on screens of up to 1200 lines, else 1 (`launcher/gui/src/platform.rs`); the Deck stays at 1.
 
 ## Piece Q (2026-12-23): done
 `mod.store`, `mod.game.{map,hud,enemies,spells,money,items,shop,defeat,rules,save,text}`, [M] `mods/qol` (`docs/mods/qol.md`). Every row has a test

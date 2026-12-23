@@ -23,7 +23,7 @@ const ART_GRID: &[u8] = include_bytes!("../assets/steam_grid.png"); // 920×430 
 const ART_PORTRAIT: &[u8] = include_bytes!("../assets/steam_portrait.png"); // 600×900
 const ART_HERO: &[u8] = include_bytes!("../assets/steam_hero.png"); // 1920×620
 const ART_LOGO: &[u8] = include_bytes!("../assets/steam_logo.png"); // 675×200
-const ICON: &[u8] = include_bytes!("../assets/icon.png"); // 256×256
+pub const ICON: &[u8] = include_bytes!("../assets/icon.png"); // 256×256
 
 pub const SHORTCUT_NAME: &str = "Chantelise Mods";
 pub const BIN_NAME: &str = if cfg!(windows) { "chantelise-launcher.exe" } else { "ChanteliseModLauncher" };
@@ -389,13 +389,62 @@ fn windows_game_dir(picked: &str) -> Option<GameDir> {
     steam::find_app().map(|a| GameDir::new(a.dir))
 }
 
+/// The main screen's height in real pixels (Windows display scaling left out), 0 = unknown.
+#[cfg(windows)]
+fn screen_lines() -> i32 {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetDC(w: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+        fn ReleaseDC(w: *mut std::ffi::c_void, dc: *mut std::ffi::c_void) -> i32;
+    }
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn GetDeviceCaps(dc: *mut std::ffi::c_void, index: i32) -> i32;
+    }
+    const DESKTOPVERTRES: i32 = 117;
+    unsafe {
+        let dc = GetDC(std::ptr::null_mut());
+        if dc.is_null() {
+            return 0;
+        }
+        let n = GetDeviceCaps(dc, DESKTOPVERTRES);
+        ReleaseDC(std::ptr::null_mut(), dc);
+        n
+    }
+}
+#[cfg(not(windows))]
+fn screen_lines() -> i32 {
+    0
+}
+
+/// A fresh Windows install draws at twice the size on screens of up to 1200 lines (calmer leaves, even sprite pixels);
+/// above that the picture is fine enough and the cost isn't worth it.
+fn windows_first_cfg(lines: i32) -> String {
+    let scale = if (1..=1200).contains(&lines) { "scale=2\n" } else { "" };
+    format!("{WINDOWS_DEFAULT_CFG}{scale}")
+}
+
 /// The loader's first settings when the game has none yet (never touches an existing cml_loader.cfg).
 pub fn write_default_cfg(g: &GameDir) -> Result<bool> {
     if g.cml_loader_cfg().exists() {
         return Ok(false);
     }
-    std::fs::write(g.cml_loader_cfg(), if cfg!(windows) && !under_wine() { WINDOWS_DEFAULT_CFG } else { LINUX_DEFAULT_CFG })?;
+    let text = if cfg!(windows) && !under_wine() { windows_first_cfg(screen_lines()) } else { LINUX_DEFAULT_CFG.to_owned() };
+    std::fs::write(g.cml_loader_cfg(), text)?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod first_cfg_tests {
+    use super::*;
+    #[test]
+    fn twice_the_size_up_to_1200_lines_only() {
+        for (lines, twice) in [(0, false), (768, true), (1080, true), (1200, true), (1440, false), (2160, false)] {
+            let c = windows_first_cfg(lines);
+            assert_eq!(c.contains("scale=2"), twice, "{lines}");
+            assert!(c.starts_with(WINDOWS_DEFAULT_CFG));
+        }
+    }
 }
 
 /// Setup: the recommended controller buttons when `chante.ini` has no pad layout of its own (the game's built-in

@@ -1612,6 +1612,9 @@ fn main() -> eframe::Result<()> {
     let setup = !full && smoke.is_none() && !game_mode && gamemode::needs_setup();
     let size = if game_mode { [1280.0, 800.0] } else if setup { [1000.0, 700.0] } else { [820.0, 600.0] };
     let mut vp = egui::ViewportBuilder::default().with_inner_size(size);
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(platform::ICON) {
+        vp = vp.with_icon(icon);
+    }
     // full screen in a gamescope session or with --gamemode; Steam's "Configuration Tool" on a desktop stays a window
     if game_mode && (platform::in_gamescope() || args.iter().any(|a| a == "--gamemode")) {
         vp = vp.with_fullscreen(true);
