@@ -23,6 +23,7 @@ std::ofstream LOG;
 static int NoD3DX;
 extern int g_cml_vs_force_text;
 extern "C" void d3d8to9_options(int no_d3dx, int text) { NoD3DX = no_d3dx; g_cml_vs_force_text = text; }
+extern "C" void *d3d8to9_surface9(void *surface8) { return static_cast<Direct3DSurface8 *>(static_cast<IDirect3DSurface8 *>(surface8))->GetProxyInterface(); }
 extern "C" int d3d8to9_have_d3dx(void) { return D3DXAssembleShader != nullptr && D3DXLoadSurfaceFromSurface != nullptr; }
 extern "C" IDirect3D8 *d3d8to9_create(IDirect3D9 *d3d)
 {

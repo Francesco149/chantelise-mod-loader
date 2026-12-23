@@ -352,6 +352,8 @@ static int l_anchor(lua_State *L) {
 static int l_lose(lua_State *L)   { if (!shim9_active()) { lua_pushnil(L); lua_pushstring(L, "backend d3d9 only"); return 2; }
                                     shim9_fake_lost(); lua_pushboolean(L, 1); return 1; }
 static int l_resets(lua_State *L) { lua_pushinteger(L, (lua_Integer)shim9_resets()); return 1; }
+// mod.screen.applied() → live settings changes done without a Reset so far (mod.gfx.apply while the output is a window)
+static int l_applied(lua_State *L) { lua_pushinteger(L, (lua_Integer)shim9_softs()); return 1; }
 
 // Pure-Lua shared modules (API 1.20, from sotes): core/lua/fs.lua → mod.fs + mod.steam, core/lua/image.lua → mod.image.
 // Each chunk is called once with (log) and returns {name = module}; every mod's `mod` table gets the same modules.
@@ -414,6 +416,7 @@ static void push_mod_table(lua_State *L, const char *name, const char *dir) {
     lua_pushcfunction(L, l_gfx);             lua_setfield(L, -2, "info");
     lua_pushcfunction(L, l_lose);            lua_setfield(L, -2, "lose_device");
     lua_pushcfunction(L, l_resets);          lua_setfield(L, -2, "resets");
+    lua_pushcfunction(L, l_applied);          lua_setfield(L, -2, "applied");
     lua_pushcfunction(L, l_draws);           lua_setfield(L, -2, "draws");
     lua_pushcfunction(L, l_reload_hud);      lua_setfield(L, -2, "reload_hud");
     lua_pushcfunction(L, l_anchor);          lua_setfield(L, -2, "anchor");

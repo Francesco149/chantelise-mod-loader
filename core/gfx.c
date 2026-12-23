@@ -191,9 +191,12 @@ int gfx_request(const GfxReq *q) {
     if (q->vsync >= -1) w.vsync = q->vsync;
     if (q->refresh >= 0) w.refresh = q->refresh;
     g_pending = w; g_has_pending = 1;
-    shim9_fake_lost();   // retail's own lost-device path: free RTs → Reset (gfx_apply_pending) → reload
-    ml_log("[gfx] request: display %d size %dx%d scale %d aspect %.4f vsync %d refresh %d — via retail's Reset",
-           w.display, w.w, w.h, w.scale, (double)w.aspect, w.vsync, w.refresh);
+    int to = w.display == GFX_RETAIL ? (g_gfx.retail_windowed ? GFX_WINDOWED : GFX_EXCLUSIVE) : w.display;
+    int soft = config_get_bool("soft_apply", 1) && shim9_can_soft(g_gfx.display == GFX_EXCLUSIVE, to == GFX_EXCLUSIVE);
+    if (soft) shim9_want_soft();   // between two frames, nothing reloaded
+    else shim9_fake_lost();        // retail's own lost-device path: free RTs → Reset (gfx_apply_pending) → reload
+    ml_log("[gfx] request: display %d size %dx%d scale %d aspect %.4f vsync %d refresh %d — %s",
+           w.display, w.w, w.h, w.scale, (double)w.aspect, w.vsync, w.refresh, soft ? "without a Reset" : "via retail's Reset");
     return 1;
 }
 int gfx_pending(void) { return g_has_pending; }

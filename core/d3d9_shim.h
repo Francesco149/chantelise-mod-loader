@@ -29,6 +29,10 @@ void  shim9_queue_shot(const char *path, int which);
 // Resets), so retail's own lost-device path runs (free RTs → Reset → reload).  resets = Reset calls seen.
 void          shim9_fake_lost(void);
 unsigned int  shim9_resets(void);
+// Live settings while the output stays a window: applied before the next Present without a Reset (d3d9_shim.c soft_apply()).
+int           shim9_can_soft(int exclusive_before, int exclusive_after);
+void          shim9_want_soft(void);
+unsigned int  shim9_softs(void);
 
 // core/interp.c: present the game target as it is now (a replayed frame) through the output path -> HRESULT
 long  shim9_present_now(void);

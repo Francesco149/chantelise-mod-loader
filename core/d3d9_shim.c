@@ -10,6 +10,8 @@
 
 #include "d3d9_shim.h"
 #include "gfx.h"
+#include "engine.h"
+#include "wide.h"
 #include "overlay.h"
 #include "loader_internal.h"
 #include "interp.h"
@@ -28,6 +30,8 @@ typedef struct WrapDev9 {
     int nstep;
     D3DFORMAT fmt, dfmt;
     HWND hwnd;
+    D3DPRESENT_PARAMETERS pp;             // the real ones of the last CreateDevice / Reset
+    IDirect3DSwapChain9 *chain;           // windowed: the output after a live change without a Reset (NULL = the device's own)
 } WrapDev9;
 
 static HRESULT STDMETHODCALLTYPE my_IDirect3D9_QueryInterface(IDirect3D9 *, REFIID, void **);
@@ -52,7 +56,9 @@ static WrapDev9 *g_dev9;
 static char g_shot[MAX_PATH];
 static int  g_shot_which;
 static int  g_fake_lost;      // test: 1 = the next Present reports DEVICELOST, 2 = lost until the game Resets
-static uint32_t g_resets;
+static uint32_t g_resets, g_soft;
+static int  g_want_soft;      // mod.gfx.apply: replace the targets before the next Present (soft_apply)
+void *d3d8to9_surface9(void *surface8);   // d3d8to9.cpp
 
 void     shim9_fake_lost(void) { if (g_dev9 && !g_fake_lost) g_fake_lost = 1; }
 unsigned int shim9_resets(void) { return g_resets; }
@@ -167,6 +173,7 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3D9_CreateDevice(IDirect3D9 *This, UI
     d->d3d = w;
     d->fmt = D3DFMT_X8R8G8B8;
     d->dfmt = dfmt;
+    d->pp = r;
     d->hwnd = r.hDeviceWindow ? r.hDeviceWindow : hwnd;
     if (!create_surfaces(d)) {   // can't own the back buffer: hand the plain device over (no scale / letterbox)
         release_surfaces(d);
@@ -243,7 +250,8 @@ static void shot_surface(WrapDev9 *d, IDirect3DSurface9 *src, const char *path) 
 // The output: the game target filtered down into the real back buffer (+ overlay, shots), presented.
 static HRESULT present_out(WrapDev9 *d, HWND wnd, const RGNDATA *dirty) {
     IDirect3DSurface9 *bb = NULL, *rt = NULL, *ds = NULL;
-    if (SUCCEEDED(IDirect3DDevice9_GetBackBuffer(d->real, 0, 0, D3DBACKBUFFER_TYPE_MONO, &bb))) {
+    if (SUCCEEDED(d->chain ? IDirect3DSwapChain9_GetBackBuffer(d->chain, 0, D3DBACKBUFFER_TYPE_MONO, &bb)
+                           : IDirect3DDevice9_GetBackBuffer(d->real, 0, 0, D3DBACKBUFFER_TYPE_MONO, &bb))) {
         if (g_shot[0] && g_shot_which == 1) { shot_surface(d, d->game, g_shot); g_shot[0] = 0; }
         IDirect3DSurface9 *s = d->game;
         for (int i = 0; i < d->nstep; i++) {
@@ -273,8 +281,85 @@ static HRESULT present_out(WrapDev9 *d, HWND wnd, const RGNDATA *dirty) {
         if (g_shot[0]) { shot_surface(d, bb, g_shot); g_shot[0] = 0; }
         IDirect3DSurface9_Release(bb);
     }
+    if (d->chain) return IDirect3DSwapChain9_Present(d->chain, NULL, NULL, wnd, dirty, 0);
     return IDirect3DDevice9_Present(d->real, NULL, NULL, wnd, dirty);
 }
+
+// ── a live change without a Reset ────────────────────────────────────────────────────────────────────────────────────
+// Retail answers a Reset by loading its whole scene again (textures, the map, the models).  Nothing but the output and the few
+// render targets depends on the settings, so while the output stays a window they are replaced between two frames: another swap
+// chain, our targets, retail's three target textures (its own maker), and the aspect inside the skinned models' projection
+// constant, which retail sets only when a model loads.  Exclusive full screen, in or out, still goes through the Reset.
+static IDirect3DSurface9 *frame_tex_surface(void) {      // retail's frame texture (pause blur, cross-fade), level 0
+    static const uint32_t held[6] = EN_RT_HELD;
+    void *s8 = EN_PTR(held[3]);
+    return s8 ? (IDirect3DSurface9 *)d3d8to9_surface9(s8) : NULL;
+}
+static int soft_apply(WrapDev9 *d) {
+    static const uint32_t held[6] = EN_RT_HELD;
+    LARGE_INTEGER f, c0, c1;
+    QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c0);
+    const float aspect0 = g_gfx.aspect;
+    const int w0 = g_gfx.game_w, h0 = g_gfx.game_h, b0 = g_gfx.base_w;
+    gfx_apply_pending();
+    interp_soft_drop();
+    overlay_lost();
+    // the output
+    D3DPRESENT_PARAMETERS r = d->pp;
+    r.BackBufferWidth = (UINT)g_gfx.out_w; r.BackBufferHeight = (UINT)g_gfx.out_h;
+    r.PresentationInterval = g_gfx.vsync ? D3DPRESENT_INTERVAL_ONE : D3DPRESENT_INTERVAL_IMMEDIATE;
+    if (d->chain) { IDirect3DSwapChain9_Release(d->chain); d->chain = NULL; }
+    if (r.BackBufferWidth != d->pp.BackBufferWidth || r.BackBufferHeight != d->pp.BackBufferHeight ||
+        r.PresentationInterval != d->pp.PresentationInterval) {
+        D3DPRESENT_PARAMETERS q = r;
+        HRESULT hr = IDirect3DDevice9_CreateAdditionalSwapChain(d->real, &q, &d->chain);
+        if (FAILED(hr)) {
+            ml_log("[d3d9] live change: swap chain %ux%u -> 0x%08lx: through Reset instead", r.BackBufferWidth, r.BackBufferHeight, (unsigned long)hr);
+            d->chain = NULL; overlay_restored();
+            g_fake_lost = 1;
+            return 0;
+        }
+    }
+    // the picture
+    if (g_gfx.game_w != w0 || g_gfx.game_h != h0 || g_gfx.base_w != b0) {
+        wide_set_target((uint32_t)g_gfx.game_w, (uint32_t)g_gfx.game_h);
+        IDirect3DSurface9 *old = d->game, *ft = frame_tex_surface(), *keep = NULL;
+        d->game = NULL;                                      // held for the copy below: retail does not clear it behind its menu
+        release_surfaces(d);
+        if (!create_surfaces(d)) ml_log("[d3d9] live change: surfaces failed — the game draws to nothing");
+        if (old && d->game) IDirect3DDevice9_StretchRect(d->real, old, NULL, d->game, NULL, D3DTEXF_LINEAR);
+        if (old) IDirect3DSurface9_Release(old);
+        if (ft) {                                            // the blurred picture behind an open pause menu lives there
+            if (SUCCEEDED(IDirect3DDevice9_CreateRenderTarget(d->real, (UINT)g_gfx.game_w, (UINT)g_gfx.game_h, d->fmt,
+                                                              D3DMULTISAMPLE_NONE, 0, FALSE, &keep, NULL)))
+                IDirect3DDevice9_StretchRect(d->real, ft, NULL, keep, NULL, D3DTEXF_LINEAR);
+            for (int i = 0; i < 6; i++) {
+                IUnknown *u = (IUnknown *)EN_PTR(held[i]);
+                if (u) { EN_U32(held[i]) = 0; IUnknown_Release(u); }
+            }
+            ((int (__cdecl *)(void))EN_RT_MAKE)();
+            ft = frame_tex_surface();
+            if (ft && keep) IDirect3DDevice9_StretchRect(d->real, keep, NULL, ft, NULL, D3DTEXF_LINEAR);
+            if (keep) IDirect3DSurface9_Release(keep);
+        }
+        if (g_gfx.aspect != aspect0) {
+            float c[4];
+            if (SUCCEEDED(IDirect3DDevice9_GetVertexShaderConstantF(d->real, 2, c, 1)) && c[0] != 0) {
+                c[0] *= aspect0 / g_gfx.aspect;
+                IDirect3DDevice9_SetVertexShaderConstantF((IDirect3DDevice9 *)d, 2, c, 1);   // through the wrapper: recorded
+            }
+        }
+    }
+    overlay_restored();
+    QueryPerformanceCounter(&c1);
+    g_soft++;
+    ml_log("[d3d9] live change without a Reset: out %dx%d game %dx%d vsync %d, %.1f ms", g_gfx.out_w, g_gfx.out_h, g_gfx.game_w, g_gfx.game_h,
+           g_gfx.vsync, (double)(c1.QuadPart - c0.QuadPart) * 1000.0 / (double)f.QuadPart);
+    return 1;
+}
+int shim9_can_soft(int exclusive_before, int exclusive_after) { return g_dev9 && g_dev9->game && !exclusive_before && !exclusive_after; }
+void shim9_want_soft(void) { g_want_soft = 1; }
+unsigned int shim9_softs(void) { return g_soft; }
 
 // interp.c: the game's picture (what the game's back buffer is); replays draw only into this
 void *shim9_game_target(void) { return g_dev9 ? (void *)g_dev9->game : NULL; }
@@ -290,6 +375,10 @@ long shim9_present_now(void) {
 static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Present(IDirect3DDevice9 *This, const RECT *src, const RECT *dst,
                                                              HWND wnd, const RGNDATA *dirty) {
     WrapDev9 *d = (WrapDev9 *)This;
+    if (g_want_soft && !g_fake_lost && d->game && !EN_I32(EN_LOADING) && !EN_I32(EN_LOADING2) && !IsIconic(d->hwnd)) {
+        g_want_soft = 0;
+        soft_apply(d);
+    }
     if (g_fake_lost) { g_fake_lost = 2; return D3DERR_DEVICELOST; }
     if (!d->game) return IDirect3DDevice9_Present(d->real, src, dst, wnd, dirty);
     if (interp_device_lost()) return D3DERR_DEVICELOST;   // a replay's Present saw the loss first
@@ -314,6 +403,8 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Reset(IDirect3DDevice9 *Thi
     if (!pp) return D3DERR_INVALIDCALL;
     g_fake_lost = 0;
     g_resets++;
+    g_want_soft = 0;
+    if (d->chain) { IDirect3DSwapChain9_Release(d->chain); d->chain = NULL; }
     interp_drop();   // held frames keep default-pool RTs alive: Reset would fail
     overlay_lost();
     release_surfaces(d);
@@ -323,6 +414,7 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Reset(IDirect3DDevice9 *Thi
     ml_log("[d3d9] Reset out %ux%u windowed=%d -> 0x%08lx", r.BackBufferWidth, r.BackBufferHeight, r.Windowed,
            (unsigned long)hr);
     if (SUCCEEDED(hr)) {
+        d->pp = r;
         if (!create_surfaces(d)) ml_log("[d3d9] Reset: shim surfaces failed — the game draws to nothing");
         pp->AutoDepthStencilFormat = d->dfmt;
         pp->EnableAutoDepthStencil = TRUE;
