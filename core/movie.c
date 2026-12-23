@@ -75,6 +75,7 @@ static int64_t  g_pos, g_pic_t, g_dur;
 static int      g_skip, g_skips;
 static char     g_last[96] = "none yet";
 static IDirect3DSurface9 *g_surf;
+static unsigned g_up_n;           // the picture the surface / texture holds (0: none)
 
 // ── the pictures ──
 static HRESULT STDMETHODCALLTYPE cb_qi(ISampleGrabberCB *t, REFIID iid, void **out) {
@@ -172,6 +173,7 @@ static void free_pics(void) {
 static void free_device_things(void) {
     if (g_surf) { IDirect3DSurface9_Release(g_surf); g_surf = NULL; }
     movie8_drop();
+    g_up_n = 0;
 }
 
 static void log_filters(void) {
@@ -323,19 +325,19 @@ static void draw(void) {
     const Pic *p = due();
     const int fresh = p && p->n != g_shown_n;
     D3DLOCKED_RECT lr;
-    int ok = 1;
-    if (d9) {
-        if (p && g_surf && SUCCEEDED(IDirect3DSurface9_LockRect(g_surf, &lr, NULL, 0))) {   // each time: a new surface after a reset, too
-            copy_rows((uint8_t *)lr.pBits, lr.Pitch, p->px);
-            IDirect3DSurface9_UnlockRect(g_surf);
-        }
-    } else if (p) {
+    if (p && p->n != g_up_n) {
         int pitch;
-        void *bits = movie8_lock(g_w, g_h, &pitch);
-        if (bits) { copy_rows((uint8_t *)bits, pitch, p->px); movie8_unlock(); } else ok = 0;
+        void *bits = NULL;
+        if (!d9) bits = movie8_lock(g_w, g_h, &pitch);
+        else if (g_surf && SUCCEEDED(IDirect3DSurface9_LockRect(g_surf, &lr, NULL, 0))) { bits = lr.pBits; pitch = lr.Pitch; }
+        if (bits) {
+            copy_rows((uint8_t *)bits, pitch, p->px);
+            g_up_n = p->n;
+            if (d9) IDirect3DSurface9_UnlockRect(g_surf); else movie8_unlock();
+        }
     }
     if (fresh) { g_shown_n = p->n; g_shown++; g_pic_t = p->t; }
-    const int have = p != NULL;
+    const int have = g_up_n != 0;
     LeaveCriticalSection(&g_cs);
     if (d9 && to) {
         IDirect3DDevice9_ColorFill(d9, to, NULL, D3DCOLOR_XRGB(0, 0, 0));
@@ -344,7 +346,7 @@ static void draw(void) {
     } else if (!d9) {
         int tw = 0, th = 0;
         movie8_target(&tw, &th);
-        movie8_draw(have && ok, tw && th ? fit(tw, th) : (RECT){ 0, 0, 0, 0 });
+        movie8_draw(have, tw && th ? fit(tw, th) : (RECT){ 0, 0, 0, 0 });
     }
     movie8_present();
 }
