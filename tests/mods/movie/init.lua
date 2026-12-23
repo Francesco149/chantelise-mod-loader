@@ -1,6 +1,6 @@
 -- tests/mods/movie — the opening movie on a real GPU (tools/win_run.py TAG --mods movie --cfg display=… --secs 80): plays it, two
 -- pictures of the output (opening1/2.bmp, the loader's time in cml.log "opening: shot": compare with ffmpeg's frame), how late the
--- pictures are, a lost device during it (d3d9), a skip.  done.txt at the end.
+-- pictures are, a lost device during it (d3d9), a skip, its natural end.  done.txt at the end.
 local op, lines = mod.game.opening, 0
 local function yield(n) for _ = 1, n or 1 do coroutine.yield() end end
 local function say(s, ...) mod.log("opening: " .. s:format(...)) end
@@ -31,6 +31,11 @@ local co = coroutine.create(function()
   end
   mod.input.inject(mod.input.PAD.JUMP); yield(60)
   line("skipped"); say("title idle %d", mod.mem.read_i32(0x9e9f1fc))
+  repeat yield() until op.play()                          -- its natural end: the last seconds only
+  for _ = 1, 600 do yield(); if op.state().playing then break end end
+  yield(60); op.seek(222); yield(30)
+  for i = 1, 1200 do yield(); if not op.state().playing then break end end
+  yield(60); line("its end"); say("title idle %d", mod.mem.read_i32(0x9e9f1fc))
   finish()
 end)
 mod.on_frame(function()

@@ -15,7 +15,7 @@
 //
 // cml_loader.cfg:  opening = auto | stock | off      auto (default) = as above; stock = untouched; off = never plays
 // Lua (mod.game.opening):  state() -> { playing, own, w, h, frames, shown, pos, pic, dur, late_ms, skips, last, mode }   (s)
-//                          play()  the title's idle counter to its end (title's first page only)   stop()   as a skip
+//                          play()  the title's idle counter to its end (title's first page only)   stop()   as a skip   seek(s)  tests
 #ifndef CML_MOVIE_H
 #define CML_MOVIE_H
 void movie_bringup(void);   // bring-up, after sym_verify and ls_bringup

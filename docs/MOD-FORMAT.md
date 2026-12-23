@@ -188,6 +188,7 @@ The opening movie (`core/movie.h`; cfg `opening = auto | stock | off`). Absent i
 | `state()` | `{ playing, own (through the loader's device), mode, w, h, dur, pos, pic (the file's time of the picture on show, s), late_ms, frames (decoded), shown, skips, last }` |
 | `play()` | from the title's first page: the idle counter to its last two seconds; true = it will play |
 | `stop()` | ends it, like any button |
+| `seek(s)` | for tests; true = done (picture times then count from the seek, Wine) |
 
 ## mod.store and mod.game.* of piece Q (core/lua/store.lua, world.lua) ✅ tests/lua/qol_play.lua, qol_save.lua
 Setters take nil / false for "as the game does it"; a hook does nothing until a policy is set. Kinds and numbers: `../chantelise-foss/docs/engine/maps.md`.

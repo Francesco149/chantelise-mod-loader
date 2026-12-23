@@ -59,6 +59,12 @@ local co = coroutine.create(function()
     wait(function() return mod.screen.info().out_w == g.out_w end, 600)
     frames(30); op.stop(); back('and back to the title')
   end
+  if own then                                              -- its natural end: the last seconds only
+    check('again', begin() and op.seek(225))
+    local over = wait(function() return not st().playing end, 900)
+    frames(40)
+    check('its own end', over and st().last:sub(1, 5) == 'ended' and I(IDLE) < 120, st().last)
+  end
   TEST.done = true
 end)
 mod.on_frame(function()

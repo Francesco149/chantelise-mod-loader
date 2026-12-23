@@ -73,6 +73,7 @@ static int      g_any;             // some movie was up at the last poll
 static unsigned g_shown_n, g_shown;
 static int64_t  g_pos, g_pic_t, g_dur;
 static int      g_skip, g_skips;
+static DWORD    g_end_t;           // GetTickCount when the clock passed the file's length (0: not yet)
 static char     g_last[96] = "none yet";
 static IDirect3DSurface9 *g_surf;
 static unsigned g_up_n;           // the picture the surface / texture holds (0: none)
@@ -398,6 +399,9 @@ static void tick_post(uint32_t *regs, void *user) {
     const int up = (regs[CML_R_EAX] & 0xff) != 0;
     if (up) {
         if (g_any && (PAD1_EDGE & 0xfff0) != 0) g_skip = 1;
+        if (!g_on || g_dur <= 0 || g_pos < g_dur) g_end_t = 0;
+        else if (!g_end_t) g_end_t = GetTickCount() | 1;
+        else if (GetTickCount() - g_end_t > 5000) { ml_log("[opening] no end-of-movie event 5 s after its end: ended"); g_skip = 1; }
         if (g_skip) { PAD1_EDGE |= BUTTON1; g_skips++; }                         // retail ends it: release, idle 0, music again
     }
     else if (!g_on) g_skip = 0;                                                  // (ours: over() reads it)
@@ -435,8 +439,20 @@ static int l_play(lua_State *L) {
     return 1;
 }
 static int l_stop(lua_State *L) { g_skip = G_GRAPH != NULL && G_IS_MOVIE != 0; lua_pushboolean(L, g_skip); return 1; }
+static int l_seek(lua_State *L) {
+    LONGLONG at = (LONGLONG)(luaL_checknumber(L, 1) * 1e7);
+    IMediaSeeking *seek = NULL;
+    HRESULT hr = E_FAIL;
+    if (g_on && SUCCEEDED(hr = IGraphBuilder_QueryInterface(G_GRAPH, &I_MediaSeeking, (void **)&seek))) {
+        hr = IMediaSeeking_SetPositions(seek, &at, AM_SEEKING_AbsolutePositioning, NULL, AM_SEEKING_NoPositioning);
+        IMediaSeeking_Release(seek);
+    }
+    lua_pushboolean(L, SUCCEEDED(hr));
+    return 1;
+}
 static void inst(lua_State *L) {
     lua_newtable(L);
+    lua_pushcfunction(L, l_seek);  lua_setfield(L, -2, "seek");
     lua_pushcfunction(L, l_state); lua_setfield(L, -2, "state");
     lua_pushcfunction(L, l_play);  lua_setfield(L, -2, "play");
     lua_pushcfunction(L, l_stop);  lua_setfield(L, -2, "stop");
