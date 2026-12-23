@@ -161,6 +161,13 @@ default     = true
 label       = "Title screen line"
 description = "Show the mod loader's version and the number of mods in the corner of the title screen."
 
+[config.opening]
+type        = "string"
+default     = "auto"
+values      = ["auto", "stock", "off"]
+label       = "Opening movie"
+description = "The movie after a minute on the title screen. auto = shown in the game's own picture: visible on the Steam Deck too, never stretched, any button skips it. stock = the game's way. off = never plays."
+
 [config.bgmloop]
 type        = "string"
 default     = "auto"
