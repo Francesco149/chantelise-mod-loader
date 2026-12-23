@@ -38,6 +38,10 @@ identical; presets Stock over shop and leg-16-palace identical. Masks and their 
 Price of all five mods on the main thread (maximus, nothing drawn, leg-16): 1.5 to 2.4 ms a frame without, 2.1 to 3.1 with. Memory over leg-14-wyvern (150200 ticks, 42 minutes of play): 672 to 703 MB
 with, 674 to 700 without, Lua 2 to 3 MB, not growing.
 
+The 0.1.0 release build (`0e2799d`), 2026-12-23, as a whole: `suite` 343 / 343, `pads.sh`, `qol_pad.sh`, `movie.py` + `movie.lua`; `det` with all five mods and an outfit
+over title-pages, pause-pages, shop, leg-16-palace (20000), leg-19-showdown (63200), Stock presets over shop: identical; `replay` leg-14-wyvern (150200) with all mods: as retail, no Lua error.
+Windows: `win_launcher`, `win_steam`, `interp.lua` 10 / 10, `even.lua` 12 / 12, the movie. Deck: installed by the launcher; 60.0 ticks/s in town at 60 and 40 Hz (4.0 / 3.9 W), movie to its end.
+
 Proven identical 2026-12-23: 4:3 against 16:9 over `pause-pages shop title-pages leg-15-town-ch5 map-teller` and the Volcanicrab fight (`--base tour`); replays over `shop` and the same fight.
 Short scenarios: `title-pages`, `pause-pages`, `shop`, `map-teller`, `leg-15-town-ch5`, `title-newgame-rd` (1000 to 2200 frames).
 
