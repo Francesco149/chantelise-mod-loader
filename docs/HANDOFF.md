@@ -26,13 +26,13 @@ Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader
 5. After ~13 places entered by warps alone the game's texture table is full (stock; only test tools get there).
 
 ## Human queue (ranked: what holds the release first)
-1. **Camera by hand** on a real pad and mouse: stick and mouse speed, one locked boss, a DualShock without Steam Input (no spin; plug it in while playing). Is "Follow Her" wanted on by default? "Triggers" (L2 lock on, R2 magic) too?
+1. **Camera**: good on the Deck, W A S D feels right (owner, 2026-12-23). Left: one locked boss, a DualShock without Steam Input (no spin; plug it in while playing), mouse speed on Windows.
 2. **Windows by eye and ear**: "Chantelise (modded)" (borderless, 144 Hz, sound on); true full screen with Alt+Tab.
-3. **Deck by hand**: sleep and wake in a map; feel of sticks and right pad; ten minutes at 40 Hz (does it feel smooth, is the step during a hit noticeable); a track's first loop (0.1 s is cut); LB held at the start; unplugged `deck power --secs 300` in town.
+3. **Deck**: wakes from sleep, 40 Hz is smooth (owner, 2026-12-23). Left: a track's first loop (0.1 s is cut); LB held at the start; unplugged `deck power --secs 300` in town.
 4. **Quality of life**: are five beeps right for the alarm (nobody has heard it)? Die to a boss: Yes, then No. A few fights with Stone Order and Automatic Pick-Up on.
 5. **Texts and taste**: the guide's hints (nudge, answer), the nine outfits.
 
-## Publishing (only on the owner's word; nothing of this is done yet)
+## Publishing (the owner's word given 2026-12-23, with the tutorial's slimes and the camera tip in it)
 1. `gh repo create` both repos (public), push master; Settings > Pages > Source: GitHub Actions (`.github/workflows/pages.yml` publishes `site/`).
 2. [M] tags `<id>-0.1.0` for the five mods on the released commit, pushed; `tools/registry/registry.py`, then `--check`.
 3. Release `v0.1.0` here with the files of `build/dist` (two zips, `ChanteliseModLauncher`, `LICENSES.zip`); `tools/release.py --registry`; commit and push [M] `registry.json`.

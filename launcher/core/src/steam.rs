@@ -764,7 +764,7 @@ mod tests {
     #[test]
     fn crc_and_recent_login() {
         assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
-        let v = "\"users\"\n{\n\t\"76561198048405525\"\n\t{\n\t\t\"MostRecent\"\t\t\"0\"\n\t}\n\t\"76561198048405526\"\n\t{\n\t\t\"MostRecent\"\t\t\"1\"\n\t}\n}\n";
-        assert_eq!(most_recent_account(v), Some(76561198048405526 - 76_561_197_960_265_728));
+        let v = "\"users\"\n{\n\t\"76561197960265729\"\n\t{\n\t\t\"MostRecent\"\t\t\"0\"\n\t}\n\t\"76561197960265730\"\n\t{\n\t\t\"MostRecent\"\t\t\"1\"\n\t}\n}\n";
+        assert_eq!(most_recent_account(v), Some(76561197960265730 - 76_561_197_960_265_728));
     }
 }
