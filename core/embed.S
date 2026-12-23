@@ -12,6 +12,10 @@ _cml_lua_game:
 _cml_lua_world:
     .incbin "lua/world.lua"
     .byte 0
+    .globl _cml_lua_places
+_cml_lua_places:
+    .incbin "lua/places.lua"
+    .byte 0
     .globl _cml_lua_ui
 _cml_lua_ui:
     .incbin "lua/ui.lua"

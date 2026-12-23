@@ -390,9 +390,14 @@ local function call(what, f, ...)
 end
 local function current() return st.host and host_pages(st.host)[st.page] or nil end
 local shown
+local switch, row_act, clamp
+-- page.select = a row (from 0): the cursor goes there once, on opening or after the row that set it
+local function selected(p)
+  if p and p.select then st.row, st.header, p.select = p.select, false, nil; clamp(st.host, p) end
+end
 local function show(p)
   if shown and shown ~= p then call('on_close', shown.on_close, shown) end
-  if p and shown ~= p then call('on_open', p.on_open, p) end
+  if p and shown ~= p then call('on_open', p.on_open, p); shown = p; selected(p) end
   shown = p
 end
 
@@ -458,7 +463,6 @@ local function mouse_at()
   local k = 480 / rect[3]
   return (m.x - rect[2] / 2) * k + 320, m.y * k, down, m.wheel, m.dx ~= 0 or m.dy ~= 0
 end
-local switch, row_act, clamp
 local function mouse_input(h)
   local x, y, down, wheel, moved = mouse_at()
   if not x then return nil end
@@ -507,7 +511,7 @@ function clamp(h, p)
 end
 local function change(p, what, f, ...)
   local ok, ch = call(what, f, ...)
-  if ok and ch ~= false then call('on_change', p.on_change, p, p.rows[st.row + 1]) return true end
+  if ok and ch ~= false then call('on_change', p.on_change, p, p.rows[st.row + 1]); selected(p) return true end
   return false
 end
 function switch(dir)

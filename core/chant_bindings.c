@@ -18,6 +18,7 @@
 
 extern const char cml_lua_game[];
 extern const char cml_lua_world[];   // S11 breadth: merged into the same builder table
+extern const char cml_lua_places[];  // mod.game.places; gets the table so far as its argument
 static int g_builders = LUA_NOREF;
 
 // builders get (mem, sym, hook, log, cfg_get, cfg_set): the camera binding installs call-site hooks and keeps
@@ -43,6 +44,14 @@ static void build(lua_State *L, const char *id) {
             lua_pushnil(L);
             while (lua_next(L, -2)) { lua_pushvalue(L, -2); lua_insert(L, -2); lua_settable(L, -5); }
             lua_pop(L, 1);
+        }
+        if (luaL_loadbuffer(L, cml_lua_places, strlen(cml_lua_places), "=places.lua") != 0) {
+            ml_log("[game] places.lua failed: %s", lua_tostring(L, -1));
+            lua_pop(L, 1);
+        } else {
+            lua_pushvalue(L, -2);
+            if (lua_pcall(L, 1, 1, 0) != 0) { ml_log("[game] places.lua failed: %s", lua_tostring(L, -1)); lua_pop(L, 1); }
+            else lua_pop(L, 1);                        // it adds B.places to the table itself
         }
         g_builders = luaL_ref(L, LUA_REGISTRYINDEX);
     }
@@ -74,6 +83,7 @@ static void inst_defeat(lua_State *L) { build(L, "defeat"); }
 static void inst_rules(lua_State *L) { build(L, "rules"); }
 static void inst_save(lua_State *L) { build(L, "save"); }
 static void inst_text(lua_State *L) { build(L, "text"); }
+static void inst_places(lua_State *L) { build(L, "places"); }
 
 void chant_bindings_register(void) {
     static const gb_def D[] = {
@@ -91,6 +101,7 @@ void chant_bindings_register(void) {
         { "rules", "damage factor, the low-health heart", inst_rules, 1 },
         { "save", "save_commit / save_load", inst_save, 1 },
         { "text", "speech bubbles, button names", inst_text, 1 },
+        { "places", "places, hidden chests, their conditions live", inst_places, 1 },
     };
     for (unsigned i = 0; i < sizeof D / sizeof D[0]; i++) gb_register(&D[i]);
 }
