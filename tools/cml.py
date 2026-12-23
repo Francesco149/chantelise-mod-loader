@@ -530,8 +530,9 @@ def cmd_ls(a):
         p = os.path.join(RUNS, r, "run.json")
         if os.path.exists(p):
             m = json.load(open(p))
-            print(f"{r:16} {m['exe']:8} {'proxy' if m.get('proxy') else 'vanilla':7} "
-                  f"{'UP' if alive(m['game_pid']) else 'down':5} {m['display']} port {m['port']}")
+            up = "game_pid" in m and alive(m["game_pid"])   # a script's own run may lack keys
+            print(f"{r:16} {m.get('exe', '?'):8} {'proxy' if m.get('proxy') else 'vanilla':7} "
+                  f"{'UP' if up else 'down':5} {m.get('display', '?')} port {m.get('port', '?')}")
 
 
 def lockstep_args(p):
