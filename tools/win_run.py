@@ -51,6 +51,7 @@ def main():
     ap.add_argument("tag"); ap.add_argument("--cfg", nargs="*", default=[]); ap.add_argument("--mods", default="perf")
     ap.add_argument("--modcfg", nargs="*", default=[]); ap.add_argument("--save", default="f831ca37a6967151"); ap.add_argument("--secs", type=int, default=90)
     ap.add_argument("--screen", action="store_true"); ap.add_argument("--during")
+    ap.add_argument("--ini", nargs="*", default=[], help="chante.ini: key=value, e.g. winmode=0 (full screen as the game does it)")
     ap.add_argument("--test", nargs="*", default=[]); ap.add_argument("--timeout", type=int, default=150)
     a = ap.parse_args()
     out = os.path.join(cml.HOME, "win", a.tag)
@@ -66,10 +67,11 @@ def main():
     open(os.path.join(st, "cml_mods.cfg"), "w").write("".join(kv.replace("=", " = ", 1) + "\n" for kv in a.modcfg))
     w.make_clean()
     d = f"{w.STAGE}\\{a.tag}"
-    w.ps(f"Remove-Item -Recurse -Force '{d}' -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force '{d}' | Out-Null\n" + w.FORK + f"Fork-Clean '{d}'")
+    w.ps(f"Remove-Item -Recurse -Force '{d}' -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force '{d}' | Out-Null\n" + w.FORK + f"Fork-Clean '{d}'\n" + "".join(
+        f"(Get-Content '{d}\\chante.ini') -replace '^{kv.split('=')[0]}\\s*=.*', '{kv}' | Set-Content '{d}\\chante.ini'\n" for kv in a.ini))
     w.put([os.path.join(st, n) for n in os.listdir(st)], d + "\\")
     during = open(a.during, encoding="utf-8-sig").read() if a.during else ""
-    jid = w.start_job(a.tag, w.watch(f"'{d}'", a.screen or w.takes_screen(a.cfg)) + f"""$d = '{d}'
+    jid = w.start_job(a.tag, w.watch(f"'{d}'", a.screen or w.takes_screen(a.cfg) or "winmode=0" in a.ini) + f"""$d = '{d}'
 $p = Start-Process -FilePath "$d\\chantelise.exe" -WorkingDirectory $d -PassThru; $null = $p.Handle
 $t0 = Get-Date
 {during}
