@@ -30,7 +30,7 @@ access is guarded. 5. The log survives a crash. 6. One instance, clean unload. 7
 | part | files | how it works | more |
 |---|---|---|---|
 | picture | `core/d3d9_shim.c wide.c widebg.c interp.c gfx.c d3d8to9/` | D3D8 → our D3D9: the game keeps a 4:3 view for its questions, copies of vertices and matrices are changed; refresh above 60 Hz replays recorded calls | `GRAPHICS.md` |
-| pace, music, movie | `pace.c bgmloop.c movie*.c` | the game's clock, seamless loops, the opening film through our device | `STEAMDECK.md` |
+| pace, music, movie | `pace.c bgmloop.c nosound.c movie*.c` | the game's clock, seamless loops, silent instead of dead without a sound output, the opening film through our device | `STEAMDECK.md` |
 | input | `input.c pads.c` | our DirectInput pads give retail one Xbox layout; keys and mouse from the window; a mod's bits are added in the poll. Motion around a mode or focus change is dropped | MOD-FORMAT "Pads and mod.input" |
 | camera | `core/lua/game.lua` | two halves: the **heading** is the game's and changes walking; tilt, distance, walls, field of view exist only while a frame is drawn | MOD-FORMAT "mod.game.camera" |
 | game knowledge | `core/lua/{world,places,store}.lua` | `mod.game.*`: reads and small switches; every policy and number is the mod's | MOD-FORMAT |

@@ -87,6 +87,14 @@ function N.fill(x, y, w, h, argb)
   FLUSH()
   if not anchor_side then assets.anchor(nil) end
 end
+-- many at once, in one draw call: { x, y, w, h, argb, x, y, … }, moved by dx, dy (a drawing of coloured cells)
+function N.fills(t, dx, dy)
+  settex(0)
+  if not anchor_side then assets.anchor('C') end
+  for i = 1, #t, 5 do add(white, t[i] + (dx or 0), t[i + 1] + (dy or 0), t[i + 2], t[i + 3], 0, 0, 1, 1, t[i + 4]) end
+  FLUSH()
+  if not anchor_side then assets.anchor(nil) end
+end
 
 -- ── text in the game's glyphs ──
 -- The strings are Shift-JIS; ASCII is itself.  The game's text functions write into the caller's string when they meet a

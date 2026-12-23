@@ -101,6 +101,8 @@
 
 // ── sound ──
 #define EN_SOUND_READY  0x9e9f1a8u    // DirectMusic is up, the segments are loaded
+#define EN_SOUND_MAKE   0x47b2d0u     // int __cdecl (void): DirectMusic, the paths, all segments
+#define EN_AUDIO_PATHS  { 0x9e9f1b4u, 0x9e9f1b8u, 0x9e9f1bcu }   // IDirectMusicAudioPath8 *: music, sounds, voices
 #define EN_BGM_SEGS     0x9e9f018u    // IDirectMusicSegment8 *[27]
 #define EN_BGM_NAMES    0x5316c8u     // const char *[27] ("bgm/title.wav" …)
 #define EN_NBGM         27

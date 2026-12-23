@@ -265,6 +265,7 @@ static int bring_up_early(void) {
     return 1;
 }
 // Part 2 (the window already has its final size: gfx_bringup ran): Lua, mods (+ their first-time setup screens), hooks.
+void nosound_bringup(void);
 static void bring_up(void) {
     DWORD t0 = GetTickCount();
     int known = g_known;
@@ -278,6 +279,7 @@ static void bring_up(void) {
     if (known && !config_get_bool("lockstep", 0)) sym_verify();              // code hashes BEFORE any hook patches code (invariant 11)
     if (known) ls_bringup();              // lockstep=1: deterministic run (clock / threads / time / movie)
     bootui_mark("symbols verified");
+    if (known) nosound_bringup();         // no sound output: silent instead of a crash (core/nosound.c)
     if (known) bgmloop_bringup();         // wine / Proton: BGM loops without a track-length gap (core/bgmloop.c)
     if (known) movie_bringup();           // the opening movie through our device, any button skips it (core/movie.c)
     bootui_mark("music fix ready");       // (opens a DirectSound device: seconds when the audio server is slow to answer)

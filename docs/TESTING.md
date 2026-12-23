@@ -7,6 +7,7 @@ Everything runs the real exe under wine (`tools/cml`, silent, own prefix). Slow 
 | **every Lua test, all mods on** | `tests/suite.py R [--only a,b] [--alone]`: one line a script |
 | **every screen as a picture** | `tests/look.py R 1280x800 OUTDIR [--only title,town,field,pause,talk,shop,church,fall,map,disguise,fish,staff]` |
 | **a whole recording: does it end as retail did?** | `tools/cml replay R leg-16-palace … [--mods …]` (nothing drawn, ~250 ticks a second; prints save.dat's hash too). leg-01, leg-02 and other recordings that walk the pause menu: without `guide`, whose row shifts the cursor |
+| as on a PC without a sound output | `tools/cml up R --no-sound …` (stock dies at `0x47b77e`; `core/nosound.c`) |
 | where two runs part | `--cfg trace=1 watch=VA,VA` → `trace.txt`; chantelise-foss `rhost.py run S --target wine --headless --extra "--log-every 1 --watch VA,VA"`; `tools/lockdiff.py A B` |
 | a scenario in widescreen | `tools/cml up R --movie shop --end-at 2160 --cfg width=854 height=480 aspect=fill` |
 | pictures + 2D inventory of a scenario | `--mods wide_inv`, `tests/mods/wide_inv/frames.txt` = frames, or `every 50`; `tools/sheet.py OUT.png IMG…` = contact sheet |

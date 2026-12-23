@@ -160,6 +160,7 @@ Inside it (or a page's `draw`), in 640 × 480 whatever the resolution:
 | `hand(x, y)` | the pointing hand |
 | `list_menu{ rows, sel, open, x, y, width, title, visible }` | a list in a window; rows `"text"` or `{ label, value, new, dim }`; your mod keeps the state |
 | `help_box(x, y, lines)`, `swatch(x, y, w, h, argb)`, `fill(x, y, w, h, argb)` | |
+| `fills({x, y, w, h, argb, …}, dx, dy)` | many plain rectangles in one draw call (up to ~200) |
 | `quad(slot, x, y, w, h, l, t, r, b, argb)`, `slot("bmp/pc_gage.tga")` | a piece (texels) of a picture the game has loaded; `slot` is nil while it is not |
 | `label(text, style)`, `draw_label(l, cx, cy, argb, scale)` | a word as a painted picture. `STYLE.menu`, `.menu_sel`, `.toast`, or your own: `face px weight squeeze italic top bottom edge_rgb edge shadow fat` |
 | `anchored(side, fn, …)` | what `fn` draws keeps to the `"L"` / `"R"` edge of a wide screen, as the HUD does; else it stays in the middle |

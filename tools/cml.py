@@ -360,6 +360,8 @@ def cmd_up(a):
         time.sleep(0.05)
     wl = open(os.path.join(d, "wine.log"), "w")
     env = wine_env(f":{disp}", port, slot, not a.no_proxy)
+    if getattr(a, "no_sound", False):
+        env["WINEDLLOVERRIDES"] += ";dmime=d"
     for x in getattr(a, "dll", None) or []:
         env["WINEDLLOVERRIDES"] += f";{os.path.splitext(os.path.basename(x))[0]}=n"
     g = subprocess.Popen(["wine", "chantelise.exe"], cwd=d, env=env,
@@ -792,6 +794,7 @@ def main():
     p.add_argument("--keep-modcfg", action="store_true", help="keep the run dir's cml_mods.cfg (restart persistence)")
     p.add_argument("--no-proxy", action="store_true", help="vanilla: no d3d8.dll (baseline)")
     p.add_argument("--dll", nargs="*", help="extra DLLs put beside the exe and loaded instead of wine's (e.g. Microsoft's d3dx9_43.dll)")
+    p.add_argument("--no-sound", action="store_true", help="DirectMusic does not start, as on a PC without a sound output")
     p.add_argument("--settle", type=float, default=20, help="--no-proxy: seconds to wait before returning")
     p.add_argument("--timeout", type=float, default=90)
     p.add_argument("--screen", default="2560x1600", help="the Xvfb screen size (borderless / exclusive see it)")

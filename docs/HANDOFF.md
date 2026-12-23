@@ -19,12 +19,11 @@ Where it is installed: Deck (test build; `mkdir /mnt/ephemeral/chantelise-mod-lo
 Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader's zip by `tools/release.py`; the Deck's Update finds nothing until the mods repo is public.
 
 ## Open
-1. No sound output at all: the game dies at its start (`0x47b77e`), also stock. A guard in the loader would help such players.
-2. `tests/lua/interp.lua`'s pace checks need a real GPU (`tools/win_run.py`); on maximus llvmpipe is too slow and they are skipped.
-3. Opening movie: its natural end on the Deck; Steam's menu opened over it; under Proton the picture leads the sound by ~0.1 s.
-4. Retry on the Aquan, Zephyran and last bosses; the travelling merchant with Shop Details; Practice Mode's nine-row pause list.
-5. A second monitor on Windows; the launcher at 150 % on Windows itself.
-6. After ~13 places entered by warps alone the game's texture table is full (stock; only test tools get there).
+1. `tests/lua/interp.lua`'s pace checks need a real GPU (`tools/win_run.py`); on maximus llvmpipe is too slow and they are skipped.
+2. Opening movie: its natural end on the Deck; Steam's menu opened over it; under Proton the picture leads the sound by ~0.1 s.
+3. Retry on the Aquan, Zephyran and last bosses; the travelling merchant with Shop Details; Practice Mode's nine-row pause list.
+4. A second monitor on Windows; the launcher at 150 % on Windows itself.
+5. After ~13 places entered by warps alone the game's texture table is full (stock; only test tools get there).
 
 ## Human queue (ranked: what holds the release first)
 1. **Camera by hand** on a real pad and mouse: stick and mouse speed, one locked boss, a DualShock without Steam Input (no spin; plug it in while playing). Is "Follow Her" wanted on by default? "Triggers" (L2 lock on, R2 magic) too?
