@@ -19,3 +19,113 @@ plugged in or out while the game runs are followed (not in lockstep).
 | `mod.input.right_stick(on)` | false: retail does not see the right stick (a mod reads it); keys and bindings stay |
 | `mod.input.map(vk, bits \| 0)` | a key or mouse button (1 L, 2 R, 4 M) counts as these `PAD` bits, in the poll itself |
 | `mod.input.focused()` | the game's window is in front |
+
+## mod.ui.native ✅
+Pages in the game's own Options and pause menu, toasts, and drawing in the game's look (its window frame, letters, plates, hand and
+sounds). `core/lua/ui.lua`; test `tests/lua/ui.lua`, example `tests/mods/ui_demo`. Everything here is for the engine thread, which is where a
+mod's callbacks run anyway. For developer panels there is `mod.ui` (ImGui, F10).
+
+```lua
+local ui = mod.ui.native
+local v = { size = 2, on = true, speed = 1.0 }
+ui.page("options", "My Mod", {
+  ui.choice{ label = "Size", values = { 1, 2, 3 }, labels = { "Small", "Medium", "Large" }, default = 2,
+             get = function() return v.size end, set = function(x) v.size = x end, help = "How large it is." },
+  ui.toggle{ label = "Sparkles", get = function() return v.on end, set = function(x) v.on = x end },
+  ui.number{ label = "Speed", min = 0.5, max = 2, step = 0.1, format = "%.1f",
+             get = function() return v.speed end, set = function(x) v.speed = x end },
+  ui.button{ label = "Say hello", activate = function() ui.toast("Hello!") end },
+})
+```
+A mod whose settings are declared in its `mod.toml` needs one line instead: `mod.config.page{ title = "My Mod" }` (below).
+
+### Pages
+`page(menu, title, rows)` → the page.
+
+| `menu` | where |
+|---|---|
+| `"options"` | Options of the title and of the pause menu |
+| `"title.options"`, `"pause.options"` | one of the two |
+| `"pause"` | under an entry of its own in the pause menu, after Options. One entry for all mods: it bears the page's title if there is one page, else "Mods" (`ui.pause_label`, `ui.pause_help` override); several pages turn with Left / Right on the header |
+
+What the player does: Options opens on the game's page as always. Up from its first row goes to the header (the page's name, arrows beside it); Left / Right there turn
+the page, Down goes in. On a page Up / Down move, Left / Right change the value, Button 1 does the row's action (or the next value), Button 3 the row's `alt`
+(by custom: back to the default), Button 2 leaves Options. Mouse: pointing chooses a row, left / right button = next / previous value, the wheel scrolls, the
+header's arrows can be clicked, right button beside the rows = back.
+
+A **row** is a table; the helpers only build one.
+
+| field | |
+|---|---|
+| `label` | the text at the left |
+| `value = fn()` | → the text at the right; without it the row is only a label (a button) |
+| `step = fn(dir)` | Left / Right (−1 / 1); return `false` if nothing changed (no sound) |
+| `activate = fn()` | Button 1; return `false` to refuse (the game's "no" sound). Without it Button 1 steps, unless `no_button` |
+| `alt = fn()` | Button 3 |
+| `help` | string or fn → string: the pause menu's help window (two lines), one small line on the title. A table = the lines themselves |
+| `enabled = fn()` | false: grey and dead |
+| `swatch = fn()` | → 0xAARRGGBB: a sample of the colour before the value |
+| `center` | the label in the middle |
+
+| helper | fields besides `label help enabled` |
+|---|---|
+| `choice{}` | `values`, `labels`, `get`, `set`, `wrap` (goes round), `default` (gives the row its Button 3), `unknown` (text for a value not in the list) |
+| `toggle{}` | `get`, `set` (booleans), `labels` = { "ON", "OFF" }, `default` |
+| `number{}` | `get`, `set`, `min`, `max`, `step`, `unit` or `format` (string or fn), `default` |
+| `button{}` | `activate`, `center`, `value` |
+
+`set` is called at each step, so a change can be shown live. The **page** has these fields, all changeable at any time:
+
+| field | |
+|---|---|
+| `rows` | the list |
+| `hidden` | the page is left out |
+| `visible` | rows shown at most (title 5, pause 6); more rows scroll |
+| `width` | inner width of the window (title 460, pause 430) |
+| `on_open(page)`, `on_close(page)` | it comes up / is left (rebuild `rows` in `on_open` for a list that follows the game) |
+| `on_change(page, row)` | after a row changed something |
+| `draw(dx, dy, row)` | more pictures over the page; `dx` = how far it is from its place while it slides |
+
+`state()` → {host, page, row, top, header, title, pages}; `pages()` → titles.
+
+### mod.config
+`page{ title, menu = "options", keys = {…}, preset_row, reset_row, width }` makes the page from the `[config.*]` tables of `mod.toml`: a "Preset" row if there are `[presets]`,
+a row for each setting that is not `hidden` (`label`, `description` or `help`), and "Default settings" at the end. Button 3 puts one row back. `row(key)` = one such row for a page of your own; `reset()`;
+`get set schema presets preset apply_preset on_change` as in Recettear's loader.
+
+### Toasts
+`toast(text [, { ticks = 210, x = 320, y = 60, id, anchor, style }])`: a line in a small window, over any scene, that fades by itself. A new one pushes older ones down; the same `id` replaces the one that is still
+up. With `style`, or with a list of `{ text, style }` parts, it is drawn as painted labels without the window.
+
+### Drawing
+`on_draw(fn, where)`: `fn()` is called once per drawn game frame, after that part of the picture, with the 2D states set. `off_draw(fn)` removes it; one that raises is removed and logged.
+
+| `where` | after |
+|---|---|
+| `"field"` (or `"hud"`) | the HUD in the field; also behind an event or a merchant's window there |
+| `"world_map"` (or `"map"`), `"shop"`, `"exchange"`, `"church"`, `"pause"`, `"title"`, `"event"`, `"crawl"`, `"staff_roll"` | that screen |
+| `"top"` | everything of any scene, fades too |
+
+Inside it (or a page's `draw`), in 640 × 480 whatever the resolution:
+
+| function | |
+|---|---|
+| `text(x, y, s, argb, scale, align, op)` | the game's letters, 20.7 high at scale 1; `align` `"l"` `"c"` `"r"`; white is `0xffffffff`, the game's "chosen" yellow `0xffffff37`. → the width. `op` `"x1"` (default), `"x2"`, `"add"` |
+| `measure(s, scale)`, `wrap(s, width, scale, lines)` | |
+| `sjis(utf8)` | strings are Shift-JIS bytes: ASCII is fine as it is, anything else goes through this. There are no accented Latin letters |
+| `panel(x, y, w, h, argb)`, `frame(cx, cy, iw, ih, argb)` | the game's window, by its outer box / by middle and inner size as in the game's code |
+| `plate(x, y, text, on)` | a plate of the pause menu, 224 × 40, green (`on`) or grey; while the pause menu's pictures are loaded, else a small window |
+| `hand(x, y)` | the pointing hand |
+| `list_menu{ rows, sel, open, x, y, width, title, visible }` | a list in a window; rows `"text"` or `{ label, value, new, dim }`; your mod keeps the state |
+| `help_box(x, y, lines)`, `swatch(x, y, w, h, argb)`, `fill(x, y, w, h, argb)` | |
+| `quad(slot, x, y, w, h, l, t, r, b, argb)`, `slot("bmp/pc_gage.tga")` | a piece (texels) of a picture the game has loaded; `slot` is nil while it is not |
+| `label(text, style)`, `draw_label(l, cx, cy, argb, scale)` | a word as a painted picture. `STYLE.menu`, `.menu_sel`, `.toast`, or your own: `face px weight squeeze italic top bottom edge_rgb edge shadow fat` |
+| `anchored(side, fn, …)` | what `fn` draws keeps to the `"L"` / `"R"` edge of a wide screen, as the HUD does; else it stays in the middle |
+| `se(id)` | a sound: `"move" "ok" "back" "refuse" "buy" "open"` or a number |
+
+Rules: draw only there, never from `on_tick`. Do not call the game's own drawing functions for a whole screen a second time in a frame. A frame can hold some 200 different letters.
+With `fontmode2=1` in `chante.ini` the game uses a Windows font: `scale` has no effect on it.
+
+### The title's corner
+The loader writes its version and the number of mods at the bottom left while the main menu is up; `watermark=0` in `cml_loader.cfg` turns that off.
+

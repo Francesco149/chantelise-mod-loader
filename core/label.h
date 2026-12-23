@@ -7,6 +7,7 @@ typedef struct {
     int      px;            // letter height in virtual pixels (8..96)
     int      weight;        // GDI weight (0 = heavy)
     int      italic;
+    int      squeeze;       // letter width in % of the face's own (0 = 100)
     int      fat;           // 0..4: thicken the strokes by fat/3 pixel (stock faces are lighter than the game's painted labels)
     uint32_t top, bottom;   // fill gradient, 0xRRGGBB
     uint32_t edge_rgb;      // edge colour

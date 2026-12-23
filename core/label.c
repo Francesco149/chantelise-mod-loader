@@ -35,7 +35,8 @@ int label_relief_ready(void) {
 static HFONT label_font(HDC dc, const label_style *st, int height) {
     const char *face = st->face[0] ? st->face : "Arial Black";
     int weight = st->weight > 0 ? st->weight : FW_HEAVY;
-#define MKFONT(f) CreateFontA(height, 0, 0, 0, weight, st->italic, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, \
+    int width = 0;
+#define MKFONT(f) CreateFontA(height, width, 0, 0, weight, st->italic, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, \
                               ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, f)
     HFONT font = MKFONT(face);
     if (font && _stricmp(face, "Comic Sans MS") == 0) {
@@ -47,6 +48,15 @@ static HFONT label_font(HDC dc, const label_style *st, int height) {
             HFONT alt = MKFONT("Comic Relief");
             if (alt) { DeleteObject(font); font = alt; }
         }
+    }
+    if (font && st->squeeze > 0 && st->squeeze != 100) {        // the same face again, narrower
+        TEXTMETRICA tm; char got[LF_FACESIZE] = "";
+        HGDIOBJ o = SelectObject(dc, font);
+        GetTextMetricsA(dc, &tm); GetTextFaceA(dc, sizeof got, got);
+        SelectObject(dc, o);
+        width = (int)(tm.tmAveCharWidth * st->squeeze / 100);
+        HFONT alt = MKFONT(got);
+        if (alt) { DeleteObject(font); font = alt; }
     }
 #undef MKFONT
     return font;

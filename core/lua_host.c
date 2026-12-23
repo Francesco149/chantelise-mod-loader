@@ -164,7 +164,7 @@ static int l_label(lua_State *L) {
     if (lua_istable(L, 2)) {
 #define OPTI(f, n) lua_getfield(L, 2, n); if (lua_isnumber(L, -1)) st.f = (__typeof__(st.f))lua_tonumber(L, -1); lua_pop(L, 1)
         OPTI(px, "px"); OPTI(weight, "weight"); OPTI(top, "top"); OPTI(bottom, "bottom"); OPTI(edge_rgb, "edge_rgb");
-        OPTI(edge, "edge"); OPTI(shadow, "shadow"); OPTI(fat, "fat");
+        OPTI(edge, "edge"); OPTI(shadow, "shadow"); OPTI(fat, "fat"); OPTI(squeeze, "squeeze");
 #undef OPTI
         lua_getfield(L, 2, "italic"); st.italic = lua_toboolean(L, -1); lua_pop(L, 1);
         lua_getfield(L, 2, "face");
@@ -203,6 +203,7 @@ static void push_ui(lua_State *L) {
         lua_pushcfunction(L, l_label); lua_setfield(L, -2, "label");
         lua_pushcfunction(L, l_anchor); lua_setfield(L, -2, "anchor");
         lua_pushcfunction(L, l_watermark); lua_setfield(L, -2, "watermark");
+        input_push_lua(L); lua_setfield(L, -2, "input");
         lua_pushcfunction(L, l_frame);
         if (lua_pcall(L, 6, 1, 0) != 0) { ml_log("[ui] ui.lua failed: %s", lua_tostring(L, -1)); lua_pop(L, 1); lua_pushnil(L); return; }
         g_ui_ref = luaL_ref(L, LUA_REGISTRYINDEX);

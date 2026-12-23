@@ -152,24 +152,29 @@ local function make_config(modid, toml_path, ui, store)
     return false
   end
 
+  -- every visible setting back to its default
+  function cfg.reset()
+    for _, key in ipairs(order) do if not schema[key].hidden then cfg.set(key, schema[key].default) end end
+  end
+
   -- ── the generated Options page ──
   -- page{ title =, menu = "options" (default) | "title.options" | "pause.options" | "pause", keys = { … } (default:
   -- every setting not `hidden`, in mod.toml order), preset_row = true (default when the mod declares presets),
-  -- width = } → the ui page (rows may be edited / appended afterwards)
+  -- reset_row = true (a "Default settings" button; Button 3 on a row puts that one back), width = } → the ui page (rows may be edited / appended afterwards)
   function cfg.row(key)
     local spec = schema[key]
     if not spec then return nil end
     local label, help = spec.label or key, spec.help or spec.description
     local t = spec.type
     if t == 'bool' then
-      return ui.choice{ label = label, help = help, values = { false, true }, labels = { 'OFF', 'ON' }, wrap = true,
+      return ui.choice{ label = label, help = help, values = { false, true }, labels = { 'OFF', 'ON' }, wrap = true, default = spec.default,
                         get = function() return cfg.get(key) end, set = function(v) cfg.set(key, v) end }
     elseif type(spec.values) == 'table' then
-      return ui.choice{ label = label, help = help, values = spec.values, labels = spec.labels,
+      return ui.choice{ label = label, help = help, values = spec.values, labels = spec.labels, default = spec.default,
                         get = function() return cfg.get(key) end, set = function(v) cfg.set(key, v) end }
     elseif t == 'int' or t == 'float' then
       local step = spec.step or 1
-      return { label = label, help = help,
+      return { label = label, help = help, alt = function() cfg.set(key, spec.default) end, no_button = true,
                value = function()
                  local v = cfg.get(key)
                  if spec.unit then return tostring(v) .. spec.unit end
@@ -211,6 +216,9 @@ local function make_config(modid, toml_path, ui, store)
     for _, key in ipairs(t.keys or order) do
       local spec = schema[key]
       if spec and (t.keys or not spec.hidden) then rows[#rows + 1] = cfg.row(key) end
+    end
+    if t.reset_row ~= false and #rows > 1 then
+      rows[#rows + 1] = ui.button{ label = 'Default settings', activate = cfg.reset, help = 'Puts every row of this page back.' }
     end
     local p = ui.page(t.menu or 'options', t.title or modid, rows, modid)
     p.width = t.width
