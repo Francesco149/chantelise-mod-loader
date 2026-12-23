@@ -282,6 +282,8 @@ def cmd_up(a):
         if not os.path.exists(dll):
             die("no build/d3d8.dll — nix develop --command make -C core")
         shutil.copy(dll, d)
+        for x in getattr(a, "dll", None) or []:
+            shutil.copy(x, d)
         os.makedirs(os.path.join(d, "mods"))
         for mname in filter(None, (a.mods or "").split(",")):
             for base in (os.path.join(MODS_REPO, "mods"), os.path.join(ROOT, "examples"), os.path.join(ROOT, "tests", "mods")):
@@ -355,7 +357,10 @@ def cmd_up(a):
             break
         time.sleep(0.05)
     wl = open(os.path.join(d, "wine.log"), "w")
-    g = subprocess.Popen(["wine", "chantelise.exe"], cwd=d, env=wine_env(f":{disp}", port, slot, not a.no_proxy),
+    env = wine_env(f":{disp}", port, slot, not a.no_proxy)
+    for x in getattr(a, "dll", None) or []:
+        env["WINEDLLOVERRIDES"] += f";{os.path.splitext(os.path.basename(x))[0]}=n"
+    g = subprocess.Popen(["wine", "chantelise.exe"], cwd=d, env=env,
                          stdout=wl, stderr=wl, start_new_session=True)
     m = {"run": a.run, "exe": a.exe, "proxy": not a.no_proxy, "display": f":{disp}", "port": port, "xvfb_pid": xv.pid,
          "game_pid": g.pid, "slot": slot, "dir": d, "started": time.time()}
@@ -759,6 +764,7 @@ def main():
                    "the launcher's recommended pad layout)")
     p.add_argument("--keep-modcfg", action="store_true", help="keep the run dir's cml_mods.cfg (restart persistence)")
     p.add_argument("--no-proxy", action="store_true", help="vanilla: no d3d8.dll (baseline)")
+    p.add_argument("--dll", nargs="*", help="extra DLLs put beside the exe and loaded instead of wine's (e.g. Microsoft's d3dx9_43.dll)")
     p.add_argument("--settle", type=float, default=20, help="--no-proxy: seconds to wait before returning")
     p.add_argument("--timeout", type=float, default=90)
     p.add_argument("--screen", default="2560x1600", help="the Xvfb screen size (borderless / exclusive see it)")

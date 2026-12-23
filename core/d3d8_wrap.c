@@ -19,6 +19,8 @@
 #include "assets.h"
 #include "bootui.h"
 
+int cml_vs_stats(int *text);   // d3d8to9/cml_vs_direct.cpp
+
 typedef struct WrapD3D { const IDirect3D8Vtbl       *lpVtbl; IDirect3D8       *real; } WrapD3D;
 typedef struct WrapDev { const IDirect3DDevice8Vtbl *lpVtbl; IDirect3DDevice8 *real; WrapD3D *d3d; } WrapDev;
 
@@ -170,6 +172,12 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice8_Present(IDirect3DDevice8 *T
         g_shot_path[0] = 0;
     }
     g_presents++;
+    static int vs_seen;
+    int vt = 0, vd = cml_vs_stats(&vt);
+    if (vd + vt != vs_seen) {   // models load their eight shaders each time: say it when the count moved
+        if (!vs_seen) ml_log("[d3d] vertex shaders: %d by the token path, %d by D3DX text", vd, vt);
+        vs_seen = vd + vt;
+    }
     wide_frame();
     return IDirect3DDevice8_Present(d->real, src, dst, wnd, dirty);
 }

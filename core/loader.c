@@ -293,6 +293,7 @@ static void bring_up(void) {
 // available (the caller falls back to the d3d8 passthrough).
 IDirect3D8 *d3d8to9_create(void *d3d9);
 int d3d8to9_have_d3dx(void);
+void d3d8to9_options(int no_d3dx, int text);
 typedef void *(WINAPI *PFN_Create9)(UINT);
 static IDirect3D8 *create_d3d9_backend(void) {
     char path[MAX_PATH] = "";
@@ -309,9 +310,11 @@ static IDirect3D8 *create_d3d9_backend(void) {
     void *d9 = c9 ? c9(32 /* D3D_SDK_VERSION */) : NULL;
     ml_log("[d3d] backend d3d9: %s -> %p, Direct3DCreate9 -> %p", path, (void *)m, d9);
     if (!d9) return NULL;
+    // test switches: d3dx=0 = as on a PC without d3dx9_43.dll; vs=text = d3d8to9's own shader translation (needs the DLL)
+    d3d8to9_options(!config_get_bool("d3dx", 1), !strcmp(config_get_str("vs", "direct"), "text"));
     IDirect3D8 *d8 = d3d8to9_create(shim9_wrap_factory(d9));
-    ml_log("[d3d] d3d8to9: d3dx9_43.dll %s", d3d8to9_have_d3dx() ? "loaded (shader assembly + CopyRects to sysmem)"
-                                                            : "MISSING — vertex-shader paths (skinned meshes) and CopyRects into system memory fail");
+    ml_log("[d3d] d3d8to9: d3dx9_43.dll %s", d3d8to9_have_d3dx() ? "loaded"
+                                                            : "absent (not needed: shaders take the token path)");
     return d8;
 }
 

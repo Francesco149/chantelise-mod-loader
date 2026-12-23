@@ -15,15 +15,20 @@ PFN_D3DXLoadSurfaceFromSurface D3DXLoadSurfaceFromSurface = nullptr;
 std::ofstream LOG;
 #endif
 
-// RML PATCH (see PATCHES.md): the Validate*/DebugSetMute exports and the Direct3DCreate8 export are gone (the
+// CML PATCH (see PATCHES.md): the Validate*/DebugSetMute exports and the Direct3DCreate8 export are gone (the
 // loader owns d3d8.dll's exports).  The entry takes a ready IDirect3D9 (the loader's shim) and loads D3DX lazily
-// and silently: Recettear is fixed-function, D3DX9 only backs shader assembly and CopyRects into sysmem.
+// and silently: the vertex shaders take the token path (cml_vs_direct.cpp); D3DX9 only backs the text path
+// and CopyRects into sysmem.
+// `no_d3dx`: behave as on a PC without the DLL; `text`: the vertex shaders through the text path where the DLL is there
+static int NoD3DX;
+extern int g_cml_vs_force_text;
+extern "C" void d3d8to9_options(int no_d3dx, int text) { NoD3DX = no_d3dx; g_cml_vs_force_text = text; }
 extern "C" int d3d8to9_have_d3dx(void) { return D3DXAssembleShader != nullptr && D3DXLoadSurfaceFromSurface != nullptr; }
 extern "C" IDirect3D8 *d3d8to9_create(IDirect3D9 *d3d)
 {
 	if (d3d == nullptr)
 		return nullptr;
-	if (!D3DXAssembleShader || !D3DXDisassembleShader || !D3DXLoadSurfaceFromSurface)
+	if (!NoD3DX && (!D3DXAssembleShader || !D3DXDisassembleShader || !D3DXLoadSurfaceFromSurface))
 	{
 		const HMODULE module = LoadLibrary(TEXT("d3dx9_43.dll"));
 		if (module != nullptr)

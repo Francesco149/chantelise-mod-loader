@@ -4,6 +4,7 @@
  */
 
 #include "d3dx9.hpp"
+#include "cml_vs_direct.hpp"
 #include "d3d8to9.hpp"
 #include <regex>
 #include <assert.h>
@@ -1176,6 +1177,7 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateVertexShader(const DWORD *pDecl
 	UINT ElementIndex = 0;
 	const UINT ElementLimit = 32;
 	std::string ConstantsCode;
+	std::vector<CmlVsConst> Constants;   // CML PATCH (direct vs path)
 	WORD Stream = 0, Offset = 0;
 	DWORD VertexShaderInputs[ElementLimit];
 	D3DVERTEXELEMENT9 VertexElements[ElementLimit];
@@ -1311,6 +1313,8 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateVertexShader(const DWORD *pDecl
 
 			for (DWORD RegisterIndex = 0; RegisterIndex < RegisterCount; RegisterIndex += 4, ++Address)
 			{
+				const DWORD *const Raw = &pDeclaration[RegisterIndex + 1];
+				Constants.push_back({ Address, { Raw[0], Raw[1], Raw[2], Raw[3] } });
 				ConstantsCode += "    def c" + std::to_string(Address) + ", " +
 					std::to_string(*reinterpret_cast<const float *>(&pDeclaration[RegisterIndex + 1])) + ", " +
 					std::to_string(*reinterpret_cast<const float *>(&pDeclaration[RegisterIndex + 2])) + ", " +
@@ -1353,6 +1357,22 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateVertexShader(const DWORD *pDecl
 			return D3DERR_INVALIDCALL;
 		}
 
+		// CML PATCH (PATCHES.md): token path first, no d3dx9_43.dll needed; the text path below is the fallback
+		std::vector<DWORD> Direct;
+		if (!(g_cml_vs_force_text && D3DXDisassembleShader != nullptr) &&
+			cml_vs_direct(pFunction, VertexElements, VertexShaderInputs, ElementIndex, Constants, Direct))
+		{
+			ShaderInfo = new VertexShaderInfo();
+			hr = ProxyInterface->CreateVertexShader(Direct.data(), &ShaderInfo->Shader);
+			if (SUCCEEDED(hr))
+			{
+				++g_cml_vs_direct;
+				goto CreateDeclaration;
+			}
+			delete ShaderInfo;
+		}
+
+		{
 		ID3DXBuffer *Disassembly = nullptr, *Assembly = nullptr, *ErrorBuffer = nullptr;
 
 		if (D3DXDisassembleShader != nullptr)
@@ -1495,6 +1515,8 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateVertexShader(const DWORD *pDecl
 		}
 		#pragma endregion
 
+		// CML PATCH: the disassembler prints c9[a0] for vs_1_1, the assembler wants the component named (error X2007)
+		SourceCode = std::regex_replace(SourceCode, std::regex("\\[a0\\]"), "[a0.x]");
 		SourceCode = std::regex_replace(SourceCode, std::regex("    \\/\\/ vs\\.1\\.1\\n((?! ).+\\n)+"), "");
 		SourceCode = std::regex_replace(SourceCode, std::regex("([^\\n]\\n)[\\s]*#line [0123456789]+.*\\n"), "$1");
 		SourceCode = std::regex_replace(SourceCode, std::regex("(oFog|oPts)\\.x"), "$1 /* removed swizzle */");
@@ -1589,6 +1611,9 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateVertexShader(const DWORD *pDecl
 		hr = ProxyInterface->CreateVertexShader(static_cast<const DWORD *>(Assembly->GetBufferPointer()), &ShaderInfo->Shader);
 
 		Assembly->Release();
+		if (SUCCEEDED(hr))
+			++g_cml_vs_text;
+		}
 	}
 	else
 	{
@@ -1598,6 +1623,7 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::CreateVertexShader(const DWORD *pDecl
 		hr = D3D_OK;
 	}
 
+CreateDeclaration:
 	if (SUCCEEDED(hr))
 	{
 		hr = ProxyInterface->CreateVertexDeclaration(VertexElements, &ShaderInfo->Declaration);
