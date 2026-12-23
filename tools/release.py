@@ -70,8 +70,23 @@ def nix_path(shell_var):
 
 
 def cargo(*cmd, **embed):
+    # panic messages carry source paths: none of this machine's
+    home = os.path.expanduser("~")
+    embed["RUSTFLAGS"] = " ".join([os.environ.get("RUSTFLAGS", ""), f"--remap-path-prefix={home}/.cargo/registry/src=crates",
+                                   f"--remap-path-prefix={os.path.realpath(ROOT)}=.", f"--remap-path-prefix={ROOT}=."]).strip()
     sh("nix", "develop", ".#launcher", "--command", "cargo", *cmd, "--manifest-path", "launcher/Cargo.toml",
        "-p", "cml-gui", "--release", env=dict(os.environ, **embed))
+
+
+def no_private_paths(*files):
+    """Stop when a file to ship names this machine's folders, user or host."""
+    words = {w.encode() for w in (os.path.expanduser("~"), os.path.basename(os.path.expanduser("~")), ROOT, os.path.realpath(ROOT), os.uname().nodename)}
+    for f in files:
+        b = open(f, "rb").read()
+        for w in words:
+            at = b.find(w)
+            if at >= 0:
+                sys.exit(f"{f} names this machine: {b[max(0, at - 20):at + 100]!r}")
 
 
 def version():
@@ -131,6 +146,7 @@ def main():
     for dst, src in lic.items():
         shutil.copy(src, os.path.join(out, "LICENSES", dst)); os.chmod(os.path.join(out, "LICENSES", dst), 0o644)
     shutil.copy(os.path.join(ROOT, "launcher", "gui", "assets", "DejaVu-LICENSE.txt"), os.path.join(out, "LICENSES", "DejaVuSans.txt"))
+    no_private_paths(*(os.path.join(d, f) for d, _, fs in os.walk(out) for f in fs), LINUX)
     z = out + ".zip"
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for d, _, fs in os.walk(out):
