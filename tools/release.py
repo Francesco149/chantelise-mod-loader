@@ -1,49 +1,56 @@
 #!/usr/bin/env python3
-"""release.py — build the player's downloads: build/dist/chantelise-mod-loader-<version>.zip (Windows) and
-build/dist/ChanteliseModLauncher (Linux / Steam Deck: one file, the loader DLL embedded; upload it as its own release
-asset so https://github.com/Francesco149/chantelise-mod-loader/releases/latest/download/ChanteliseModLauncher works)
+"""release.py — build the player's downloads: build/dist/chantelise-mod-loader-<version>.zip (Windows; also as
+chantelise-mod-loader.zip, a name that never changes) and build/dist/ChanteliseModLauncher (Linux / Steam Deck: one
+file; upload it as its own release asset so
+https://github.com/Francesco149/chantelise-mod-loader/releases/latest/download/ChanteliseModLauncher works)
 
   tools/release.py [--no-build]
+  tools/release.py --registry     # AFTER the GitHub release is up: ../chantelise-mods/registry.json `launcher` = this
+                                  # build/dist launcher (version, url, sha256, size).  Commit + push it there: that is
+                                  # what makes installed Linux / Deck launchers offer the update
 
-Contents: recettear-launcher.exe (launcher/, 64-bit), d3d8.dll (core/, the loader), install-steamdeck.py
-(steamdeck/install.py: Steam Deck / Linux), README.txt, LICENSES/.  No game
-files, no mods (the launcher installs those from the registry).  Version = CML_ML_VERSION (core/loader_internal.h).
-Builds both parts first (nix devshells) unless --no-build.
+Zip contents: chantelise-launcher.exe (launcher/, 64-bit), d3d8.dll (core/, the loader; the launchers carry it too),
+install-steamdeck.py (steamdeck/install.py), README.txt, LICENSES/.  No game files, no mods (the launcher installs
+those from the registry).  Version = CML_ML_VERSION (core/loader_internal.h) = the launcher's (launcher/Cargo.toml),
+and the DLL carries it as `cml_loader_version=X;` (a newer loader is never replaced by an older one).
+Builds every part first (nix devshells) unless --no-build.
 """
-import argparse, glob, hashlib, os, re, shutil, subprocess, sys, zipfile
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXE = os.path.join(ROOT, "launcher", "target", "x86_64-pc-windows-gnu", "release", "recettear-launcher.exe")
-LINUX = os.path.join(ROOT, "launcher", "target", "x86_64-unknown-linux-gnu", "release", "recettear-launcher")
+EXE = os.path.join(ROOT, "launcher", "target", "x86_64-pc-windows-gnu", "release", "chantelise-launcher.exe")
+DLL = os.path.join(ROOT, "build", "d3d8.dll")
+REGISTRY = os.path.join(ROOT, "..", "chantelise-mods", "registry.json")
+REPO = "https://github.com/Francesco149/chantelise-mod-loader"
+LINUX = os.path.join(ROOT, "launcher", "target", "x86_64-unknown-linux-gnu", "release", "chantelise-launcher")
 
-README = """Recettear Mod Loader {ver}
+README = """Chantelise Mod Loader {ver}
 ===========================
 
-For Recettear: An Item Shop's Tale (Steam, English 1.108).  You need your own copy of the game.
+Mods for Chantelise - A Tale of Two Sisters (Steam).  You need your own copy of the game.
 
-Install
+Install (Windows)
   1. Unzip this folder anywhere (not inside the game folder).
-  2. Run recettear-launcher.exe.  It finds the Steam install; otherwise pick the folder that holds recettear.exe.
-  3. Browse -> install the mods you want.
-  4. Launch -> "Launch game".  The launcher puts the loader (d3d8.dll) beside the game exe; nothing else in
-     the game folder is changed, and recettear.exe itself is never modified.
+  2. Run chantelise-launcher.exe.  It finds the Steam install; otherwise it asks for the game folder.
+     Unsigned: SmartScreen may ask - More info -> Run anyway.
+  3. Pick the mods and press "Install Chantelise Mods", then "Play".  The launcher puts the loader (d3d8.dll) and the
+     mods beside the game exe; chantelise.exe and your saves are not changed.  From then on, start the game from Steam
+     as usual.
 
 Steam Deck / Linux (Steam + Proton)
   Download ChanteliseModLauncher (a separate file on the release page), double-click it in Desktop Mode, press
-  "Install Recettear Mods", return to Gaming Mode: "Recettear Mods" in your library switches mods, plays stock, and
-  holds the settings.  Hold L1 while the game starts for a one-time run without mods.
-  Tested on Proton Experimental 11.0 (build experimental-11.0-20261203b).  If a future Proton breaks the mods: play
-  stock, and pick Proton 11.0-3 in Recettear -> Properties -> Compatibility (tested too).
-  Recettear's "Launch Configuration Tool" opens the same mod screen (the game's own tool stays one button away).
+  "Install Chantelise Mods", return to Gaming Mode: "Chantelise Mods" in your library plays (modded or stock), switches
+  mods, holds the settings and updates everything.  The game's "Configuration Tool" opens the same screen (the game's
+  own tool stays one button away).  Hold L1 while the game starts for a one-time run without mods.
   No launcher: install-steamdeck.py (Konsole: python3 install-steamdeck.py; --mods a,b | --all; uninstall; status).
 
-In game
-  - Options (title or pause) has the mods' pages: Up from the first row, then Left / Right.
-  - F10 = the developer overlay.
+Controller
+  A attack / confirm, B jump / cancel, X magic, Y lock on, LB / RB camera, Menu pause (the game's shipped layout;
+  "Game settings" shows and restores it).
 
 Uninstall
-  Launch tab -> "Uninstall proxy" (removes d3d8.dll).  Delete the mods\\ folder, cml_loader.cfg, cml_mods.cfg and
-  cml.log from the game folder if you want no trace.  Your saves are ordinary Recettear saves either way.
+  Launch tab -> "Uninstall proxy" (removes d3d8.dll).  Delete the mods\\ folder, cml_loader.cfg, cml_mods.cfg,
+  cml_installed.json and cml.log from the game folder if you want no trace.
 
 Trouble
   The game folder's cml.log says what the loader did.  cml_loader.cfg: enabled=0 turns the loader off;
@@ -53,8 +60,8 @@ Licences of the bundled parts: LICENSES\\.
 """
 
 
-def sh(*cmd):
-    print("+", " ".join(cmd)); subprocess.run(cmd, cwd=ROOT, check=True)
+def sh(*cmd, env=None):
+    print("+", " ".join(cmd)); subprocess.run(cmd, cwd=ROOT, check=True, env=env)
 
 
 def nix_path(shell_var):
@@ -62,24 +69,57 @@ def nix_path(shell_var):
                           capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
 
 
+def cargo(*cmd, **embed):
+    sh("nix", "develop", ".#launcher", "--command", "cargo", *cmd, "--manifest-path", "launcher/Cargo.toml",
+       "-p", "cml-gui", "--release", env=dict(os.environ, **embed))
+
+
+def version():
+    core = re.search(r'CML_ML_VERSION "([^"]+)"', open(os.path.join(ROOT, "core", "loader_internal.h")).read()).group(1)
+    launcher = re.search(r'^version = "([^"]+)"', open(os.path.join(ROOT, "launcher", "Cargo.toml")).read(), re.M).group(1)
+    if core != launcher:
+        sys.exit(f"the loader is {core} (core/loader_internal.h), the launcher {launcher} (launcher/Cargo.toml): the update "
+                 "check compares the launcher's, so they are released as one")
+    return core
+
+
+def registry(ver):
+    """Pin this build's Linux launcher in the registry's `launcher` (what the installed ones update to)."""
+    lin = os.path.join(ROOT, "build", "dist", "ChanteliseModLauncher")
+    b = open(lin, "rb").read()
+    if f"cml_loader_version={ver};".encode() not in b:
+        sys.exit(f"{lin} doesn't carry loader {ver}: run tools/release.py first")
+    text = open(REGISTRY).read()
+    reg = json.loads(text)
+    reg["launcher"] = {"version": ver, "linux": {"url": f"{REPO}/releases/download/v{ver}/ChanteliseModLauncher",
+                                                 "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}}
+    new = json.dumps(reg, indent=2, ensure_ascii=False) + "\n"
+    open(REGISTRY, "w").write(new)
+    print(f"{REGISTRY}: launcher {ver} pinned.  Commit + push it.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--registry", action="store_true")
     a = ap.parse_args()
-    ver = re.search(r'CML_ML_VERSION "([^"]+)"', open(os.path.join(ROOT, "core", "loader_internal.h")).read()).group(1)
+    ver = version()
+    if a.registry:
+        return registry(ver)
     if not a.no_build:
         sh("nix", "develop", "--command", "make", "-C", "core", "-j16")
-        sh("nix", "develop", ".#launcher", "--command", "cargo", "build", "--manifest-path", "launcher/Cargo.toml",
-           "-p", "cml-gui", "--release", "--target", "x86_64-pc-windows-gnu")
-        os.environ["CML_EMBED_DLL"] = os.path.join(ROOT, "build", "d3d8.dll")
-        os.environ["CML_EMBED_WINEXE"] = EXE   # the Windows launcher, installed as the game's custom.exe
-        sh("nix", "develop", ".#launcher", "--command", "cargo", "zigbuild", "--manifest-path", "launcher/Cargo.toml",
-           "-p", "cml-gui", "--release", "--target", "x86_64-unknown-linux-gnu.2.28")
+    if f"cml_loader_version={ver};".encode() not in open(DLL, "rb").read():
+        sys.exit(f"{DLL} lacks the version mark cml_loader_version={ver};")
+    if not a.no_build:
+        win = ("build", "--target", "x86_64-pc-windows-gnu")
+        cargo(*win, CML_EMBED_DLL=DLL)     # Windows: run from inside the zip works too
+        # the Linux one carries the loader and the Windows launcher (installed as the game's custom.exe)
+        cargo("zigbuild", "--target", "x86_64-unknown-linux-gnu.2.28", CML_EMBED_DLL=DLL, CML_EMBED_WINEXE=EXE)
     name = f"chantelise-mod-loader-{ver}"
     out = os.path.join(ROOT, "build", "dist", name)
     shutil.rmtree(out, ignore_errors=True); os.makedirs(os.path.join(out, "LICENSES"))
     shutil.copy(EXE, out)
-    shutil.copy(os.path.join(ROOT, "build", "d3d8.dll"), out)
+    shutil.copy(DLL, out)
     shutil.copy(os.path.join(ROOT, "steamdeck", "install.py"), os.path.join(out, "install-steamdeck.py"))
     open(os.path.join(out, "README.txt"), "w", newline="\r\n").write(README.format(ver=ver))
     lic = {"chantelise-mod-loader.txt": os.path.join(ROOT, "LICENSE"),
@@ -97,12 +137,14 @@ def main():
             for f in sorted(fs):
                 p = os.path.join(d, f); zf.write(p, os.path.join(name, os.path.relpath(p, out)))
     print(f"{z}: {os.path.getsize(z) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(z, 'rb').read()).hexdigest()}")
+    shutil.copy(z, os.path.join(ROOT, "build", "dist", "chantelise-mod-loader.zip"))
     lin = os.path.join(ROOT, "build", "dist", "ChanteliseModLauncher")
     shutil.copy(LINUX, lin); os.chmod(lin, 0o755)
-    if open(os.path.join(ROOT, "build", "d3d8.dll"), "rb").read() not in open(lin, "rb").read():
+    if open(DLL, "rb").read() not in open(lin, "rb").read():
         sys.exit("ChanteliseModLauncher doesn't embed this build's d3d8.dll (CML_EMBED_DLL)")
     print(f"{lin}: {os.path.getsize(lin) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(lin, 'rb').read()).hexdigest()}")
 
+    print(f"release: gh release create v{ver} <the zips> {lin}, then tools/release.py --registry")
 
 if __name__ == "__main__":
     main()

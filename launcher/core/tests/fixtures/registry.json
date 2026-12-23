@@ -1,0 +1,25 @@
+{
+  "registry_version": 1,
+  "source": { "name": "chantelise-mods", "maintainer": "Francesco149" },
+  "launcher": {
+    "version": "0.1.0",
+    "linux": { "url": "https://example.invalid/ChanteliseModLauncher", "sha256": "00", "size": 1 }
+  },
+  "mods": [
+    {
+      "id": "hello",
+      "name": "Hello",
+      "description": "Smoke test mod.",
+      "default": true,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "files": [
+            { "kind": "download", "dest": "mods/hello/mod.toml", "url": "mod.toml", "sha256": "@MOD_TOML@" }
+          ]
+        }
+      ]
+    },
+    { "id": "later", "name": "Not released yet" }
+  ]
+}

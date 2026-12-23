@@ -255,6 +255,15 @@ mod tests {
     }"#;
 
     #[test]
+    fn default_marks_the_recommended_mods() {
+        let r = Registry::from_json_str(
+            r#"{"registry_version":1,"source":{"name":"s"},"mods":[{"id":"a","name":"A","default":true},{"id":"b","name":"B"}]}"#,
+        )
+        .unwrap();
+        assert!(r.find("a").unwrap().recommended && !r.find("b").unwrap().recommended);
+    }
+
+    #[test]
     fn parses_full_schema() {
         let reg = Registry::from_json_str(FULL).unwrap();
         assert_eq!(reg.registry_version, 1);

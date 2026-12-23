@@ -1,21 +1,23 @@
-//! Platform glue (ported from the Recettear launcher): the loader DLL embedded in the launcher binary, the
-//! launcher's data dir, self-install (a stable copy that a Steam shortcut / menu entry can point at), the Steam
-//! shortcut + desktop entry, the Proton prefix override, the music fix's data, starting the game.
+//! Platform glue: the loader DLL embedded in the launcher binary, the launcher's data dir, self-install (a stable
+//! copy that a Steam shortcut / menu entry can point at), the Steam shortcut + desktop entry, the Proton prefix
+//! override, the game's Configuration Tool, starting the game.
 //!
-//! Linux: the game is started through Steam (`steam steam://rungameid/<appid>`), so Proton, the overlay, play time
+//! Linux: the game is started through Steam (`steam steam://rungameid/70420`), so Proton, the overlay, play time
 //! and cloud behave as usual; the loader is enabled by the per-exe DLL override in the game's prefix
 //! (`cml_core::steam`).  Windows: the exe is started directly (Steam adopts it: SteamAppId).
 
 use anyhow::{bail, Context, Result};
+use cml_core::chanteini::{Ini, PadLayout};
 use cml_core::gamedir::{GameDir, ProxyInstaller, ProxyState};
 use cml_core::install::{InstalledManifest, SETUP_REV};
-use cml_core::steam::{self, AppInstall};
+use cml_core::steam;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
-/// The loader `version.dll` built into this binary (`CML_EMBED_DLL=…/version.dll` at build time; empty otherwise).
-pub const EMBEDDED_DLL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/version.dll"));
+/// The loader `d3d8.dll` built into this binary (`CML_EMBED_DLL=…/d3d8.dll` at build time; empty otherwise).
+pub const EMBEDDED_DLL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/d3d8.dll"));
+/// The Windows launcher build (`CML_EMBED_WINEXE`), installed as the game's custom.exe; empty otherwise.
+pub const EMBEDDED_WINEXE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/custom.exe"));
 /// Our own Steam library artwork (made for the launcher by assets/make_art.py; no game art).
 const ART_GRID: &[u8] = include_bytes!("../assets/steam_grid.png"); // 920×430 (horizontal capsule)
 const ART_PORTRAIT: &[u8] = include_bytes!("../assets/steam_portrait.png"); // 600×900
@@ -26,46 +28,11 @@ const ICON: &[u8] = include_bytes!("../assets/icon.png"); // 256×256
 pub const SHORTCUT_NAME: &str = "Chantelise Mods";
 pub const BIN_NAME: &str = if cfg!(windows) { "chantelise-launcher.exe" } else { "ChanteliseModLauncher" };
 
-/// The default `cml_loader.cfg` the setup writes when the game has none (Linux / Steam Deck; edit freely).  Windows gets
-/// no file: the loader's own defaults (borderless, sharp, the screen's aspect and refresh rate) are the recommended settings.
-pub const DEFAULT_LOADER_CFG: &str = "\
-# Steam Deck defaults (written by the launcher's setup; edit freely)
-ddraw_takeover=1
-ddraw_integer=0
-aspect=auto
-fps=auto
-";
-
-/// The 2012 edition's default `cml_loader.cfg`: [`DEFAULT_LOADER_CFG`] without the keys its build lacks
-/// (no widescreen / high refresh).
-pub fn default_loader_cfg(classic: bool) -> String {
-    DEFAULT_LOADER_CFG
-        .lines()
-        .filter(|l| !(classic && CLASSIC_NO_KEYS.iter().any(|k| l.trim_start().starts_with(&format!("{k}=")))))
-        .map(|l| format!("{l}\n"))
-        .collect()
-}
-
-/// `cml_loader.cfg` keys that do nothing on the 2012 edition.
-pub const CLASSIC_NO_KEYS: &[&str] = &["aspect", "fps"];
-
-/// The 2012 edition's default mods (the others need the Special Edition).
-pub const CLASSIC_MODS: &[&str] = &["dashboard", "trainer"];
-
-/// Steam Input for the 2012 edition (its default Deck layout is keyboard + mouse).
-pub const CLASSIC_PAD_NOTE: &str = "2012 edition: set Steam's controller layout to Gamepad";
-/// The same, explained (the `--setup` output).
-pub const CLASSIC_PAD_NOTE_LONG: &str = "2012 edition: Steam's default controller layout sends WASD keys; pick 'Gamepad' in the game's Controller settings, then remap in the game's Options → Gamepad Setup (its defaults put Menu on R3, healing on A)";
-
-/// The 2012 edition's folder (`sotes.exe` without the SE's `sotes_en.exe`).
-pub fn is_classic(g: &GameDir) -> bool {
-    g.has_exe("sotes.exe") && !g.has_exe("sotes_en.exe")
-}
-
-/// The mods the setup installs: every mod of the sources with a release, except these.
-pub const SETUP_SKIP_MODS: &[&str] = &[
-    "autoload",    // a dev tool (reloads mods on change)
-];
+/// A fresh Steam Deck / Linux install's `cml_loader.cfg`: borderless at the screen's size, pacing for low refresh
+/// rates, power saver.
+pub const LINUX_DEFAULT_CFG: &str = "# written by the launcher's setup; edit freely\ndisplay=borderless\nvsync=on\npace=auto\npowersave=auto\n";
+/// A fresh Windows install: borderless at the desktop size.
+pub const WINDOWS_DEFAULT_CFG: &str = "display=borderless\n";
 
 /// Per-user data dir: `~/.local/share/chantelise-mod-loader` (XDG) / `%LOCALAPPDATA%\chantelise-mod-loader`.
 pub fn data_dir() -> PathBuf {
@@ -77,14 +44,14 @@ pub fn data_dir() -> PathBuf {
     base.join("chantelise-mod-loader")
 }
 
-/// The loader DLL to install: the embedded copy written to the data dir (Linux / Deck build), else `version.dll`
-/// beside this exe (the Windows release zip).  The embedded copy wins: a stray `version.dll` beside a downloaded
-/// launcher must not be installed over the build's own.  `None` = this build carries no loader.
+/// The loader DLL to install: the embedded copy written to the data dir, else `d3d8.dll` beside this exe (a dev
+/// build; as the game's custom.exe that is the installed proxy).  The embedded copy wins: a stray `d3d8.dll` beside a
+/// downloaded launcher must not be installed over the build's own.  `None` = this build carries no loader.
 pub fn loader_dll() -> Option<PathBuf> {
     if EMBEDDED_DLL.is_empty() {
-        return std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("version.dll"))).filter(|p| p.is_file());
+        return own_dir().map(|d| d.join("d3d8.dll")).filter(|p| p.is_file());
     }
-    let p = data_dir().join("version.dll");
+    let p = data_dir().join("d3d8.dll");
     if std::fs::read(&p).ok().as_deref() != Some(EMBEDDED_DLL) {
         std::fs::create_dir_all(data_dir()).ok()?;
         let tmp = p.with_extension("dll.tmp");
@@ -94,23 +61,82 @@ pub fn loader_dll() -> Option<PathBuf> {
     Some(p)
 }
 
-/// The Steam app a game folder is (Linux / Steam installs only).
-pub fn steam_app(g: &GameDir) -> Option<AppInstall> {
+/// The bytes to install as the game's `custom.exe` (Steam's "Configuration Tool" → our launcher): on Windows
+/// this very exe; on Linux the embedded Windows build.  `None` = not available in this build.
+pub fn config_tool_bytes() -> Option<Vec<u8>> {
     if cfg!(windows) {
-        return None;
+        return std::env::current_exe().ok().and_then(|p| std::fs::read(p).ok());
     }
-    steam::app_of(&g.root)
+    (!EMBEDDED_WINEXE.is_empty()).then(|| EMBEDDED_WINEXE.to_vec())
 }
 
-/// Where `realver.dll` comes from: Windows the system's 32-bit `version.dll`; Linux + Steam the prefix's
-/// (or, before the first start, the Proton build's) — see `steam::realver_source`.
-pub fn system_version_dll(g: Option<&GameDir>) -> PathBuf {
-    if let Some(app) = g.and_then(steam_app) {
-        if let Some(p) = steam::realver_source(&app, &steam::libraries()) {
-            return p;
+/// This process is our launcher started as the game's custom.exe (by Steam's "Configuration Tool" option).
+pub fn as_config_tool() -> bool {
+    std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.eq_ignore_ascii_case("custom.exe"))).unwrap_or(false)
+}
+
+/// The folder this program is in.
+pub fn own_dir() -> Option<PathBuf> {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
+}
+
+/// Running on Wine / Proton (a Windows build).
+pub fn under_wine() -> bool {
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn GetModuleHandleA(n: *const u8) -> *mut std::ffi::c_void;
+            fn GetProcAddress(m: *mut std::ffi::c_void, n: *const u8) -> *mut std::ffi::c_void;
+        }
+        unsafe {
+            let nt = GetModuleHandleA(b"ntdll.dll\0".as_ptr());
+            return !nt.is_null() && !GetProcAddress(nt, b"wine_get_version\0".as_ptr()).is_null();
         }
     }
-    PathBuf::from(ProxyInstaller::SYSTEM_VERSION_DLL)
+    #[allow(unreachable_code)]
+    false
+}
+
+/// Inside Proton (our exe as custom.exe): set the d3d8 override through Wine's registry API — the same key
+/// `steam::set_override` writes into user.reg from outside.
+#[cfg(windows)]
+fn wine_set_override() -> Result<()> {
+    use std::ffi::c_void;
+    extern "system" {
+        fn RegCreateKeyExA(k: isize, sub: *const u8, r: u32, c: *const u8, o: u32, sam: u32, sa: *const c_void, out: *mut isize, d: *mut u32) -> i32;
+        fn RegSetValueExA(k: isize, name: *const u8, r: u32, t: u32, data: *const u8, n: u32) -> i32;
+        fn RegCloseKey(k: isize) -> i32;
+    }
+    const HKCU: isize = 0x8000_0001u32 as i32 as isize;
+    let mut k: isize = 0;
+    let sub = b"Software\\Wine\\AppDefaults\\chantelise.exe\\DllOverrides\0";
+    let val = b"native,builtin\0";
+    unsafe {
+        let r = RegCreateKeyExA(HKCU, sub.as_ptr(), 0, std::ptr::null(), 0, 0x20006 /* KEY_WRITE */, std::ptr::null(), &mut k, std::ptr::null_mut());
+        if r != 0 {
+            bail!("RegCreateKeyEx {r}");
+        }
+        let r = RegSetValueExA(k, b"d3d8\0".as_ptr(), 0, 1 /* REG_SZ */, val.as_ptr(), val.len() as u32);
+        RegCloseKey(k);
+        if r != 0 {
+            bail!("RegSetValueEx {r}");
+        }
+    }
+    Ok(())
+}
+
+/// The game's own Configuration Tool, kept beside ours (a Windows program: Windows / Proton only).
+pub fn original_tool(g: &GameDir) -> Option<PathBuf> {
+    (cfg!(windows) && g.custom_orig().is_file()).then(|| g.custom_orig())
+}
+
+pub fn run_original_tool(g: &GameDir) -> Result<()> {
+    let Some(p) = original_tool(g) else { bail!("the original Configuration Tool isn't here") };
+    // a temporary copy under an .exe name in the game folder (it reads chante.ini beside it)
+    let run = g.root.join("cml-original-config.exe");
+    std::fs::copy(&p, &run)?;
+    std::process::Command::new(&run).current_dir(&g.root).spawn().with_context(|| format!("starting {}", run.display()))?;
+    Ok(())
 }
 
 /// The installed copy of the launcher (what the Steam shortcut and the menu entry start).
@@ -263,46 +289,37 @@ pub enum PrefixState {
 }
 
 pub fn prefix_state(g: &GameDir) -> PrefixState {
-    let Some(app) = steam_app(g) else { return PrefixState::NotSteam };
-    match steam::override_state(&app.user_reg(), &app.exes(), steam::PROXY_DLL) {
+    if cfg!(windows) {
+        return PrefixState::NotSteam;
+    }
+    let Some(app) = steam::app_of(&g.root) else { return PrefixState::NotSteam };
+    match steam::override_state(&app.user_reg()) {
         None => PrefixState::NoPrefix,
         Some(true) => PrefixState::On,
         Some(false) => PrefixState::Off,
     }
 }
 
-/// Make sure the prefix loads the game folder's version.dll for every exe of the app (no-op where it doesn't apply).
+/// Make sure the prefix loads the game folder's d3d8.dll (no-op where it doesn't apply).
 pub fn ensure_override(g: &GameDir) -> Result<PrefixState> {
+    #[cfg(windows)]
+    if under_wine() {
+        wine_set_override()?;
+        return Ok(PrefixState::On);
+    }
     let st = prefix_state(g);
     if st == PrefixState::Off {
-        let app = steam_app(g).expect("prefix_state checked");
-        steam::set_overrides(&app.user_reg(), &app.exes(), steam::PROXY_DLL, true)?;
+        let app = steam::app_of(&g.root).expect("prefix_state checked");
+        steam::set_override(&app.user_reg(), true)?;
         return Ok(PrefixState::On);
     }
     Ok(st)
 }
 
-/// Wine's software DirectDraw (`renderer=no3d`, `steam::NO3D`) in the game's prefix: `None` = not a Steam install / no
-/// prefix yet.
-pub fn no3d_state(g: &GameDir) -> Option<bool> {
-    let app = steam_app(g)?;
-    steam::reg_state(&app.user_reg(), &app.exes(), &steam::NO3D)
-}
-
-/// Set / remove `renderer=no3d` for every exe of the game's app (the game must be closed).  `Ok(None)` = nothing to
-/// do here (not Steam / no prefix yet); else whether the file changed.
-pub fn set_no3d(g: &GameDir, on: bool) -> Result<Option<bool>> {
-    let Some(app) = steam_app(g) else { return Ok(None) };
-    if !app.user_reg().is_file() {
-        return Ok(None);
-    }
-    steam::set_reg(&app.user_reg(), &app.exes(), &steam::NO3D, on).map(Some)
-}
-
 /// Start the game.  Linux + Steam install: through Steam (detached; returns at once).  Otherwise: the exe.
 pub fn launch(g: &GameDir, exe_name: &str) -> Result<String> {
-    if let Some(app) = steam_app(g) {
-        let url = format!("steam://rungameid/{}", app.game.appid);
+    if !cfg!(windows) && steam::app_of(&g.root).is_some() {
+        let url = format!("steam://rungameid/{}", steam::APPID);
         // the native client, else Flatpak Steam.  Never xdg-open: without Steam it opens a browser.
         let flatpak = std::env::var_os("HOME").is_some_and(|h| PathBuf::from(h).join(".var/app/com.valvesoftware.Steam").is_dir());
         let mut tries: Vec<(&str, Vec<&str>)> = vec![("steam", vec![url.as_str()])];
@@ -318,7 +335,7 @@ pub fn launch(g: &GameDir, exe_name: &str) -> Result<String> {
                 c.process_group(0); // outlives the launcher (it exits right after in Game Mode)
             }
             if c.spawn().is_ok() {
-                return Ok(format!("asked Steam to start Fortune Summoners ({}, {cmd} {url})", app.game.name));
+                return Ok(format!("asked Steam to start Chantelise ({cmd} {url})"));
             }
         }
         bail!("Steam wasn't found (no `steam` command, no Flatpak Steam)");
@@ -327,15 +344,10 @@ pub fn launch(g: &GameDir, exe_name: &str) -> Result<String> {
     if !exe.is_file() {
         bail!("game exe not found: {}", exe.display());
     }
-    let appid = if exe_name.eq_ignore_ascii_case("sotes.exe") && !g.root.join("sotes_en.exe").is_file() {
-        steam::CLASSIC.appid
-    } else {
-        steam::SE.appid
-    };
     std::process::Command::new(&exe)
         .current_dir(&g.root)
-        .env("SteamAppId", appid.to_string())
-        .env("SteamGameId", appid.to_string())
+        .env("SteamAppId", steam::APPID.to_string())
+        .env("SteamGameId", steam::APPID.to_string())
         .spawn()
         .with_context(|| format!("starting {}", exe.display()))?;
     Ok(format!("started {}", exe.display()))
@@ -353,113 +365,59 @@ pub fn on_deck() -> bool {
 }
 
 /// Whether the setup should open by itself on Windows: no game found yet, or a game folder the setup never finished in
-/// (a first install; one made by a launcher before 0.2, which installed no mods and no settings) or whose loader isn't
-/// this build's (an update, the old voice patch, a half install).  Stock mode is the player's choice: left alone.
+/// (a first install) or whose loader isn't
+/// this build's (an update, a half install).  Stock mode is the player's choice: left alone.
 pub fn windows_needs_setup() -> bool {
     let cfg = cml_core::launcher_cfg::LauncherConfig::load();
-    let dirs = windows_game_dirs(&cfg.game_path);
-    if dirs.is_empty() {
-        return true;
-    }
+    let Some(g) = windows_game_dir(&cfg.game_path) else { return true };
     let Some(loader) = loader_dll() else { return false };
-    let pi = ProxyInstaller::new(loader, PathBuf::new());
-    dirs.iter().any(|g| match pi.detect(g) {
+    match ProxyInstaller::new(loader).detect(&g) {
         Ok(ProxyState::Disabled) => false,
-        Ok(ProxyState::Installed) => InstalledManifest::load(g).map_or(0, |m| m.setup_rev) < SETUP_REV,
+        Ok(ProxyState::Installed) => InstalledManifest::load(&g).map_or(0, |m| m.setup_rev) < SETUP_REV,
         _ => true,
-    })
-}
-
-/// The game folders on Windows: every installed Steam app of the game + the folder picked by hand.
-pub fn windows_game_dirs(picked: &str) -> Vec<GameDir> {
-    let mut out: Vec<GameDir> = steam::installed_games().into_iter().map(|a| GameDir::new(a.dir)).collect();
-    let p = PathBuf::from(picked.trim());
-    if !picked.trim().is_empty() && steam::ALL_EXES.iter().any(|e| p.join(e).is_file()) && !out.iter().any(|g| g.root == p) {
-        out.push(GameDir::new(p));
     }
-    out
 }
 
-/// Write the default cfg ([`default_loader_cfg`]) when the game has no `cml_loader.cfg` yet (Linux).  Returns whether it wrote.
+/// The game folder on Windows: the one picked before, else Steam's install.
+fn windows_game_dir(picked: &str) -> Option<GameDir> {
+    let p = PathBuf::from(picked.trim());
+    if !picked.trim().is_empty() && p.join(steam::GAME_EXE).is_file() {
+        return Some(GameDir::new(p));
+    }
+    steam::find_app().map(|a| GameDir::new(a.dir))
+}
+
+/// The loader's first settings when the game has none yet (never touches an existing cml_loader.cfg).
 pub fn write_default_cfg(g: &GameDir) -> Result<bool> {
-    if cfg!(windows) || g.cml_loader_cfg().exists() {
+    if g.cml_loader_cfg().exists() {
         return Ok(false);
     }
-    std::fs::write(g.cml_loader_cfg(), default_loader_cfg(is_classic(g)))?;
+    std::fs::write(g.cml_loader_cfg(), if cfg!(windows) && !under_wine() { WINDOWS_DEFAULT_CFG } else { LINUX_DEFAULT_CFG })?;
     Ok(true)
+}
+
+/// Setup: the recommended controller buttons when `chante.ini` has no pad layout of its own (the game's built-in
+/// defaults: pause on LB).  The shipped file already is the recommended layout; a layout the player set is kept.
+pub fn recommend_pad(g: &GameDir) -> Result<Option<String>> {
+    if !g.ini_path().is_file() {
+        return Ok(None);
+    }
+    let mut ini = Ini::load(&g.ini_path())?;
+    if ini.pad_layout() != PadLayout::BuiltIn {
+        return Ok(None);
+    }
+    ini.set_recommended_pad();
+    ini.save(&g.ini_path())?;
+    Ok(Some("✓ controller: Menu pauses, LB / RB turn the camera".into()))
 }
 
 /// The Proton line for the UI.  `None` off Linux / before the first Proton start.
 pub fn proton_line(g: &GameDir) -> Option<String> {
-    let app = steam_app(g)?;
+    let app = steam::app_of(&g.root)?;
     let p = steam::proton_info(&app)?;
     let name = p.tool.replace("Proton - ", "Proton ");
     let build = p.build.as_deref().unwrap_or(&p.version);
-    Some(format!("{name} ({build}) — {}", app.game.name))
-}
-
-/// The music fix's data for the UI: `(have, total)` .ogg files.
-pub fn bgm_status(g: &GameDir) -> Option<(usize, usize)> {
-    cml_core::bgm::status(&g.root).ok()
-}
-
-/// A background music build (the setup's / "Rebuild music"): a progress line, then the result.
-#[derive(Clone, Default)]
-pub struct BgmJob {
-    pub line: Arc<Mutex<String>>,
-    pub result: Arc<Mutex<Option<Vec<String>>>>,
-}
-
-impl BgmJob {
-    pub fn finished(&self) -> Option<Vec<String>> {
-        self.result.lock().unwrap().clone()
-    }
-    pub fn progress(&self) -> String {
-        self.line.lock().unwrap().clone()
-    }
-}
-
-/// Build `oss_bgm/` in each game dir (`(label, dir)`), one after the other.  `print` = also print progress to
-/// stdout (the `--setup` CLI).  Returns the result lines (`✓` / `!` / `✗`).
-pub fn build_bgm(dirs: &[(String, PathBuf)], force: bool, line: &Mutex<String>, print: bool) -> Vec<String> {
-    let mut out = Vec::new();
-    for (label, dir) in dirs {
-        if force {
-            let _ = std::fs::remove_dir_all(dir.join(cml_core::bgm::BGM_DIR));
-        }
-        let last = std::sync::atomic::AtomicUsize::new(usize::MAX);
-        let progress = |done: usize, total: usize| {
-            *line.lock().unwrap() = format!("music fix ({label}): {done} / {total} tracks");
-            // the CLI: a line every 10 tracks + the last
-            let step = done / 10;
-            if print && (done == total || last.swap(step, std::sync::atomic::Ordering::SeqCst) != step) {
-                println!("  music fix ({label}): {done} / {total}");
-            }
-        };
-        let t0 = std::time::Instant::now();
-        out.push(match cml_core::bgm::build(dir, false, &progress) {
-            Ok(r) if r.tracks == 0 => format!("! music fix ({label}): no WMA tracks found in the game's DLLs"),
-            Ok(r) if r.failed.is_empty() => format!("✓ music fix ({label}): {} ({:.0} s)", r.summary(), t0.elapsed().as_secs_f32()),
-            Ok(r) => format!("✗ music fix ({label}): {}", r.summary()),
-            Err(e) => format!("! music fix ({label}): {e:#}"),
-        });
-    }
-    out
-}
-
-/// Start [`build_bgm`] on a thread.
-pub fn start_bgm(dirs: Vec<(String, PathBuf)>, force: bool) -> BgmJob {
-    let job = BgmJob::default();
-    let j = job.clone();
-    *j.line.lock().unwrap() = "music fix: starting…".into();
-    std::thread::spawn(move || {
-        let r = build_bgm(&dirs, force, &j.line, false);
-        for l in &r {
-            log(&format!("bgm: {l}"));
-        }
-        *j.result.lock().unwrap() = Some(r);
-    });
-    job
+    Some(format!("{name} ({build})"))
 }
 
 /// Append a line to `<data dir>/launcher.log` (Game Mode has no console: pad devices, launches, setup steps).

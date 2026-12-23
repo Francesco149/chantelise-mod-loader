@@ -519,6 +519,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "cml-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml",
+ "ureq",
+]
+
+[[package]]
+name = "cml-gui"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cml-core",
+ "eframe",
+ "libc",
+ "rfd",
+]
+
+[[package]]
 name = "codespan-reporting"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2407,31 +2432,6 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "cml-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "hex",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "toml",
- "ureq",
-]
-
-[[package]]
-name = "cml-gui"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "eframe",
- "libc",
- "rfd",
- "cml-core",
 ]
 
 [[package]]

@@ -262,11 +262,15 @@ fn unix_now() -> u64 {
 /// Set / remove the override in a prefix's `user.reg` (a one-time `user.reg.cml-backup` first; atomic replace).
 /// The game must be closed (wineserver rewrites the file).  Returns whether the file changed.
 pub fn set_override(user_reg: &Path, on: bool) -> Result<bool> {
+    write_override(user_reg, on, game_running)
+}
+
+fn write_override(user_reg: &Path, on: bool, running: impl Fn() -> bool) -> Result<bool> {
     let text = std::fs::read_to_string(user_reg).with_context(|| format!("reading {}", user_reg.display()))?;
     if reg_has_override(&text) == on {
         return Ok(false);
     }
-    if game_running() {
+    if running() {
         bail!("Chantelise is running — close it first (Proton rewrites the prefix while the game runs)");
     }
     let bak = user_reg.with_extension("reg.cml-backup");
@@ -636,9 +640,11 @@ mod tests {
         let reg = t.path().join("user.reg");
         std::fs::write(&reg, REG).unwrap();
         assert_eq!(override_state(&reg), Some(false));
-        assert!(set_override(&reg, true).unwrap());
+        let set = |p: &Path, on| write_override(p, on, || false); // (not the machine's own game process)
+        assert!(write_override(&reg, true, || true).is_err()); // never under a running game
+        assert!(set(&reg, true).unwrap());
         assert_eq!(override_state(&reg), Some(true));
-        assert!(!set_override(&reg, true).unwrap());
+        assert!(!set(&reg, true).unwrap());
         assert_eq!(std::fs::read_to_string(t.path().join("user.reg.cml-backup")).unwrap(), REG);
         assert_eq!(override_state(&t.path().join("none.reg")), None);
     }

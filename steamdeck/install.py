@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
-"""Recettear Mod Loader — Steam Deck / Linux (Steam + Proton) installer.
+"""Chantelise Mod Loader — Steam Deck / Linux (Steam + Proton) installer.
 
 The easier way: the Linux launcher (`ChanteliseModLauncher` in the release; double-click, Install) — it also adds a
 Game Mode entry to switch mods or play stock.  This script is the no-launcher alternative.
-Tested on Proton Experimental 11.0 (experimental-11.0-20261203b); see docs/STEAMDECK.md "Recommended Proton".
 
 Run it on the Deck (Desktop Mode → Konsole), with the game closed:
 
-    python3 install.py                      # loader + the display mod (16:10 widescreen on the Deck)
-    python3 install.py --mods display,wardrobe,free-camera
+    python3 install.py                      # loader + the recommended mods
+    python3 install.py --mods hello,dashboard
     python3 install.py --all                # every mod in the registry
     python3 install.py status
     python3 install.py uninstall [--purge]  # --purge also removes mods, settings and the log (never your saves)
 
 What it does (nothing outside the game folder and its Proton prefix is touched):
-  1. finds Recettear in every Steam library (internal drive, SD card) from Steam's libraryfolders.vdf;
-  2. puts the loader (d3d8.dll) beside recettear.exe: the d3d8.dll next to this script (release bundle), else the one
+  1. finds Chantelise in every Steam library (internal drive, SD card) from Steam's libraryfolders.vdf;
+  2. puts the loader (d3d8.dll) beside chantelise.exe: the d3d8.dll next to this script (release bundle), else the one
      in the latest GitHub release; the game exe is never modified;
   3. installs the chosen mods from the chantelise-mods registry (every file sha256-checked) and records them in
      cml_installed.json, the same manifest the Windows launcher keeps;
-  4. writes Deck defaults to cml_loader.cfg if there is none (borderless at the screen's size, widescreen, low-refresh
-     pacing + power saver on);
+  4. writes Deck defaults to cml_loader.cfg if there is none (borderless at the screen's size, low-refresh pacing +
+     power saver);
   5. tells Proton to load the game folder's d3d8.dll (a per-exe DLL override in the game's Proton prefix, like the
      ones Proton ships for other games) — no launch options needed.  The prefix exists after the game ran once.
 
@@ -38,24 +37,19 @@ import sys
 import urllib.request
 import zipfile
 
-APPID = "70400"
-EXE = "recettear.exe"
+APPID = "70420"
+EXE = "chantelise.exe"
 REPO = "Francesco149/chantelise-mod-loader"
 REGISTRY = "https://raw.githubusercontent.com/Francesco149/chantelise-mods/master/registry.json"
-DEFAULT_MODS = ["display", "wardrobe", "free-camera", "first-person", "unlock-menu", "rebalance",  # rebalance: QoL on, balance off
-                "wide-backgrounds", "summoners"]  # summoners: off without Fortune Summoners
 MARKER = b"cml_loader.cfg"          # every loader build carries this string (the Windows launcher checks the same)
-REG_KEY = "[Software\\\\Wine\\\\AppDefaults\\\\recettear.exe\\\\DllOverrides]"
+VERSION_MARK = re.compile(rb"cml_loader_version=([0-9][0-9A-Za-z.\-]{0,22});")
+REG_KEY = "[Software\\\\Wine\\\\AppDefaults\\\\chantelise.exe\\\\DllOverrides]"
 REG_VAL = '"d3d8"="native,builtin"'
-DECK_CFG = """# cml_loader.cfg — Recettear Mod Loader settings, written by steamdeck/install.py (edit freely; it is kept on
-# reinstall).  Keys: loader.toml in the mod-loader repo.  The in-game Options -> Display Settings page changes most
-# of these live.
+DECK_CFG = """# cml_loader.cfg — Chantelise Mod Loader settings, written by steamdeck/install.py (edit freely; it is kept on
+# reinstall).  Keys: loader.toml in the mod-loader repo.
 display=borderless
-# widescreen: the picture fills the screen (16:10 on the Deck), the HUD at the edges
-aspect=fill
 vsync=on
-# the game's speed follows its frame rate: on a display slower than 60 Hz (the Deck's refresh slider, Steam's frame
-# limiter) auto keeps the game at full speed and shows fewer frames.  off = the game's own behaviour.
+# for a display slower than 60 Hz (the Deck's refresh slider, Steam's frame limiter): auto keeps the game at full speed
 pace=auto
 # sleep instead of busy-waiting between frames (less CPU, same speed)
 powersave=auto
@@ -114,15 +108,15 @@ def find_game(override=None):
         if not os.path.isfile(acf):
             continue
         m = re.search(r'"installdir"\s+"([^"]+)"', open(acf, encoding="utf-8", errors="replace").read())
-        game = os.path.join(lib, "steamapps", "common", m.group(1) if m else "Recettear")
+        game = os.path.join(lib, "steamapps", "common", m.group(1) if m else "Chantelise")
         if os.path.isfile(os.path.join(game, EXE)):
             return game, lib
-    die("Recettear (Steam app 70400) is not installed in any Steam library found "
+    die("Chantelise (Steam app 70400) is not installed in any Steam library found "
         f"({', '.join(libraries()) or 'none'}); install it, or pass --game DIR")
 
 
 def game_running():
-    """a process with an argument ENDING in recettear.exe (Wine's S:\\…\\recettear.exe, Proton's …/recettear.exe)"""
+    """a process with an argument ENDING in chantelise.exe (Wine's S:\\…\\chantelise.exe, Proton's …/chantelise.exe)"""
     me = os.getpid()
     for pid in os.listdir("/proc"):
         if not pid.isdigit() or int(pid) == me:
@@ -137,6 +131,11 @@ def game_running():
 
 
 # ── the loader dll ──
+def loader_version(data):
+    m = VERSION_MARK.search(data)
+    return m.group(1).decode() if m else None
+
+
 def has_marker(path):
     try:
         return MARKER in open(path, "rb").read()
@@ -149,7 +148,7 @@ def loader_dll(arg):
     for p in ([arg] if arg else []) + [os.path.join(here, "d3d8.dll"), os.path.join(here, "..", "d3d8.dll")]:
         if p and os.path.isfile(p):
             if not has_marker(p):
-                die(f"{p} is not a Recettear Mod Loader build")
+                die(f"{p} is not a Chantelise Mod Loader build")
             return open(p, "rb").read(), p
     print(f"downloading the loader from the latest release of github.com/{REPO} …")
     rel = json.loads(fetch(f"https://api.github.com/repos/{REPO}/releases/latest"))
@@ -234,8 +233,11 @@ def ver_key(v):
 def install_mods(game, ids, registry_url):
     reg = json.loads(fetch(registry_url))
     mods = {m["id"]: m for m in reg.get("mods", [])}
+    released = [i for i, m in mods.items() if m.get("versions")]
     if ids == ["*"]:
-        ids = list(mods)
+        ids = released
+    elif ids is None:  # the registry's recommended ones
+        ids = [i for i in released if mods[i].get("default")]
     unknown = [i for i in ids if i not in mods]
     if unknown:
         die(f"not in the registry: {', '.join(unknown)} (available: {', '.join(mods)})")
@@ -244,7 +246,12 @@ def install_mods(game, ids, registry_url):
     man.setdefault("mods", {})
     src = reg.get("source", {}).get("name", "chantelise-mods")
     for mid in ids:
+        if not mods[mid].get("versions"):
+            print(f"  {mid}: no release yet")
+            continue
         v = max(mods[mid]["versions"], key=lambda x: ver_key(x["version"]))
+        if mid in man["mods"] and ver_key(man["mods"][mid]["version"]) > ver_key(v["version"]):
+            continue  # never a downgrade
         placed = []
         for f in v["files"]:
             if f.get("kind") != "download":
@@ -293,24 +300,28 @@ def cmd_install(a):
     game, lib = find_game(a.game)
     print(f"game: {game}")
     if game_running():
-        die("Recettear is running — quit it first")
+        die("Chantelise is running — quit it first")
     reg = user_reg(lib)
     if not a.no_prefix and not os.path.isfile(reg):
-        die("the game's Proton prefix doesn't exist yet: start Recettear once from Steam (to the title screen), quit, "
+        die("the game's Proton prefix doesn't exist yet: start Chantelise once from Steam (to the title screen), quit, "
             "then run this again.  (Or skip this step with --no-prefix and set the game's Launch Options to\n"
             '    WINEDLLOVERRIDES="d3d8=n,b" %command%\n  yourself.)')
     data, origin = loader_dll(a.dll)
     d = os.path.join(game, "d3d8.dll")
     if os.path.exists(d) and not has_marker(d):
         die(f"{d} exists and is not the loader (another wrapper?) — move it away first")
-    with open(d + ".cml-tmp", "wb") as o:
-        o.write(data)
-    os.replace(d + ".cml-tmp", d)
-    print(f"loader: d3d8.dll from {origin}")
-    ids = ["*"] if a.all else [] if a.mods == "" else (a.mods.split(",") if a.mods else DEFAULT_MODS)
-    if ids:
+    there, ours = loader_version(open(d, "rb").read()) if os.path.exists(d) else None, loader_version(data)
+    if there and (not ours or ver_key(there) > ver_key(ours)):
+        print(f"loader: kept the newer {there} that is there")
+    else:
+        with open(d + ".cml-tmp", "wb") as o:
+            o.write(data)
+        os.replace(d + ".cml-tmp", d)
+        print(f"loader: d3d8.dll from {origin}")
+    ids = ["*"] if a.all else [] if a.mods == "" else (a.mods.split(",") if a.mods else None)
+    if ids != []:
         print("mods:")
-        install_mods(game, [i.strip() for i in ids if i.strip()], a.registry)
+        install_mods(game, ids and [i.strip() for i in ids if i.strip()], a.registry)
     cfg = os.path.join(game, "cml_loader.cfg")
     if not os.path.exists(cfg):
         open(cfg, "w").write(DECK_CFG)
@@ -321,14 +332,13 @@ def cmd_install(a):
         if not reg_has_override(reg):
             reg_set_override(reg, True)
         print(f"proton: d3d8 override set in {reg}")
-    print("\nDone.  Start Recettear from Steam as usual (Game Mode is fine).  In the game: Options -> press Up on the "
-          "first row -> Left / Right for the mods' pages (Display Settings, …).  Undo: python3 install.py uninstall")
+    print("\nDone.  Start Chantelise from Steam as usual (Game Mode is fine).  Undo: python3 install.py uninstall")
 
 
 def cmd_uninstall(a):
     game, lib = find_game(a.game)
     if game_running():
-        die("Recettear is running — quit it first")
+        die("Chantelise is running — quit it first")
     d = os.path.join(game, "d3d8.dll")
     if has_marker(d):
         os.remove(d)
@@ -363,11 +373,11 @@ def cmd_uninstall(a):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Recettear Mod Loader installer for Steam Deck / Linux (Proton).")
+    p = argparse.ArgumentParser(description="Chantelise Mod Loader installer for Steam Deck / Linux (Proton).")
     p.add_argument("command", nargs="?", default="install", choices=["install", "uninstall", "status"])
-    p.add_argument("--mods", help=f"comma-separated mod ids (default: {','.join(DEFAULT_MODS)}; '' = loader only)")
+    p.add_argument("--mods", help="comma-separated mod ids (default: the registry's recommended ones; '' = loader only)")
     p.add_argument("--all", action="store_true", help="every mod in the registry")
-    p.add_argument("--game", help="the folder holding recettear.exe (default: found in your Steam libraries)")
+    p.add_argument("--game", help="the folder holding chantelise.exe (default: found in your Steam libraries)")
     p.add_argument("--dll", help="a loader d3d8.dll to install (default: beside this script, else the latest release)")
     p.add_argument("--registry", default=REGISTRY, help="mod registry URL")
     p.add_argument("--no-prefix", action="store_true", help="don't touch the Proton prefix (set Launch Options yourself)")

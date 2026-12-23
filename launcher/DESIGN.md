@@ -1,5 +1,5 @@
-> Forked from `../sotes-mod-loader/launcher` (S12, `core/UPSTREAM.md`); the design below is sotes' with the names changed —
-> what differs here: the proxy is `d3d8.dll`, `values = [...]` drop-downs, registry URLs = raw files at a tag.
+> Design history, inherited from the Recettear and SotES launchers (names changed); what is true for Chantelise now is in
+> [README.md](README.md).  References below to `docs/REGISTRY.md` / `MOD-FORMAT.md` are the sibling loader's.
 
 # launcher/ — P8 scope & design
 

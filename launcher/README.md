@@ -1,33 +1,35 @@
-# launcher/ — the package-manager launcher (S12)
+# launcher/ — Chantelise Mods (the package-manager launcher)
 
-One Windows exe (Rust + egui) that finds the game, installs / updates / removes mods from registries
-(`../chantelise-mods/registry.json` by default; every file sha256-pinned), edits mod settings (`mod.toml [config]` →
-`cml_mods.cfg`) and the loader's own (`../loader.toml` → `cml_loader.cfg`), puts the loader (`d3d8.dll`) beside the
-game exe and starts the game. Forked from `../sotes-mod-loader/launcher`; design: [DESIGN.md](DESIGN.md).
+One binary (Rust + egui; Windows and Linux / Steam Deck) that finds the game, installs / updates / removes mods from
+registries (`Francesco149/chantelise-mods` `registry.json` by default; every file sha256-pinned), edits mod settings
+(`mod.toml [config]` -> `cml_mods.cfg`), the loader's own (`../loader.toml` -> `cml_loader.cfg`) and the game's
+(`chante.ini`), puts the loader (`d3d8.dll`) beside the exe and starts the game.  From `../sotes-mod-loader/launcher`
+0.2.3 plus the Recettear launcher's d3d8 proxy, Configuration Tool and game-ini page; history: [DESIGN.md](DESIGN.md).
 
-- `core/` = `cml-core`: registry, verify, mod config schema, cfg files, game dir + proxy, install. Host tests:
-  `nix develop .#launcher --command cargo test --manifest-path launcher/Cargo.toml`
-- `gui/` = `cml-gui` → `recettear-launcher.exe`:
-  `nix develop .#launcher --command cargo build --manifest-path launcher/Cargo.toml -p cml-gui --release --target x86_64-pc-windows-gnu`
-- Release bundle (launcher + `d3d8.dll` + licences): `tools/release.py` → `build/dist/`.
-- The whole flow on a clean game copy on cutestation: `tools/win_launcher.py TAG` (`--smoke` mode: `--game DIR
-  --registry URL --install a,b --proxy --launch`, report on stdout).
+- `core/` = `cml-core`: registry, download, verify, mod config schema, cfg files, `chante.ini`, game dir + proxy,
+  install, Steam.  Tests: `nix develop .#launcher --command cargo test --manifest-path launcher/Cargo.toml`
+- `gui/` = `cml-gui` -> `chantelise-launcher(.exe)`; art: `gui/assets/make_art.py` (Pillow, no game art).
+- Builds and the release bundle: `tools/release.py` (run cargo under `nix-lab/utils/cap-run.sh`).
+  Embeds: `CML_EMBED_DLL` (the loader; both targets), `CML_EMBED_WINEXE` (Linux: the Windows launcher for custom.exe).
 
-Proxy: the bundled `d3d8.dll` (beside the launcher exe) is copied into the game dir. A loader DLL of another build
-(marker string) is refreshed; a foreign `d3d8.dll` is moved to `d3d8_chain.dll` and put back on uninstall.
-Installed: a checkbox per mod = `cml.enabled.<id>` in `cml_mods.cfg` (off = installed, not loaded).
-String settings may list `values = ["a", "b"]` → a drop-down.
+## Behaviour
+- Modes: a downloaded copy (Linux), or a game folder that needs it (Windows), opens the one-button **setup**
+  (`--setup [--game DIR] [--registry URL|PATH]` = the same without a window); `--gamemode` (the Steam shortcut), a
+  gamescope session or running as `custom.exe` = the controller-first screen; else the full launcher (`--full`).
+  `--smoke` = a headless report (`--game --registry --install a,b --proxy --launch`).
+- Proxy: a foreign `d3d8.dll` -> `d3d8_chain.dll` (back on uninstall); stock mode parks ours as `d3d8.dll.cml-off`.
+  A loader is known by the string `cml_loader.cfg`, its version by `cml_loader_version=X;`: **a newer one is never
+  replaced by an older one.**  Replacing a loader deletes `cml_boot.state`.
+- Mods: on / off = `cml.enabled.<id>` in `cml_mods.cfg`.  The setup ticks the registry's `"default": true` mods; one
+  left out or removed is not picked again.  String settings may list `values = [...]` -> a drop-down.
+- Update = mods + loader + (Linux, the installed copy) the launcher itself: the release pinned in the default
+  registry's `launcher` = `{"version", "linux": {"url", "sha256", "size"}}`; it restarts as the new one.
+- Controller: the shipped `chante.ini` already has the recommended pad row; the setup writes it only over the exe's
+  built-in defaults (no pad rows: pause on LB).  A player's own layout is kept.
 
-## Linux / Steam Deck
-
-- Build (portable, glibc 2.28, the loader DLL embedded → one file):
-  `CML_EMBED_DLL=$PWD/build/d3d8.dll nix develop .#launcher --command cargo zigbuild --manifest-path launcher/Cargo.toml -p cml-gui --release --target x86_64-unknown-linux-gnu.2.28`
-  → `launcher/target/x86_64-unknown-linux-gnu/release/recettear-launcher` (ship as `ChanteliseModLauncher`).
-- Modes: the downloaded copy opens the one-button **setup** (`--setup` = the same, no window); `--gamemode` (the Steam
-  shortcut) or a gamescope session = the controller-first **Game Mode** screen (`gui/src/gamemode.rs`); the installed
-  copy from the menu = the full launcher; `--full` forces it.
-- Linux pieces: `core/src/steam.rs` (libraries, appmanifest, Proton override, Proton in use, binary `shortcuts.vdf`),
-  `gui/src/platform.rs` (embedded DLL, self-install, shortcut + art, `.desktop`, launch via `steam steam://rungameid/70400`),
-  `gui/src/pad.rs` (gamepad from `/dev/input`), `<data dir>/launcher.log` (pads, setup, plays).
-- Test on maximus without touching the desktop: a private Xvfb + openbox (`nix run nixpkgs#openbox`), a throwaway HOME
-  with a fake Steam layout, a stub `steam` on PATH; drive with `xdotool key`.  Details + Deck results: `docs/STEAMDECK.md`.
+## Testing without the desktop or a real game
+A fake Steam library in a temp `HOME` (`steamapps/appmanifest_70420.acf`, `common/Chantelise/{chantelise.exe,
+chante.ini}`, `compatdata/70420/pfx/user.reg`, `userdata/<id>/config/`), a stub `steam` on `PATH`, a local registry
+(`python3 -m http.server`; `CML_LAUNCHER_SOURCE` = its URL for the self-update), Xvfb + openbox, `xdotool`.  Run it
+inside `unshare -U --map-current-user -pf --mount-proc`: the "game is running" check then ignores a `chantelise.exe`
+another session has open.  Windows exe: wine in its own prefix, the same way.

@@ -1,8 +1,8 @@
 //! Dev tool + smoke: parse a real `registry.json` and (optionally) a `mod.toml`, print a
-//! summary. Doubles as a hand-verification against `../chantelise-mods` and `examples/config_demo`.
+//! summary. Doubles as a hand-verification against `../chantelise-mods` and `examples/hello`.
 //!
 //!   cargo run -p cml-core --example inspect -- ../../chantelise-mods/registry.json \
-//!                                              ../examples/config_demo/mod.toml
+//!                                              ../examples/hello/mod.toml
 //!
 //! (paths relative to the workspace root, `launcher/`).
 

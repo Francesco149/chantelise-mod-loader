@@ -1,22 +1,16 @@
-//! cml-gui — the SotES mod-loader launcher (egui/eframe). A thin GUI over `cml-core`.
+//! cml-gui — the Chantelise mod-loader launcher (egui/eframe). A thin GUI over `cml-core`.
 //!
 //! Everything hangs off a selected **game dir** (a top bar sets it). Views:
-//!   - **Installed** — the mods in the game dir; each shows a **Config** button *only if its
-//!     `mod.toml` declares `[config]`*, expanding an inline generic editor bound to that mod's
-//!     namespaced `cml_mods.cfg` values; plus Remove.
-//!   - **Browse** — load a source's `registry.json` (an HTTPS URL or a local path) and list its
-//!     mods; **Install** each latest version (download → sha256-verify → place), prompting for any
-//!     `user_supplied` files via a native picker. Shows installed/update state per mod.
-//!   - **Launch** — the `version.dll`↔`realver.dll` proxy state + install/repair/uninstall, and
-//!     launch the game.
+//!   - **Installed** — the mods in the game dir; on / off, a **Config** button *only if its `mod.toml` declares
+//!     `[config]`* (an inline generic editor bound to that mod's namespaced `cml_mods.cfg` values), Remove, Update.
+//!   - **Browse** — the trusted sources' `registry.json` (HTTPS URLs or local paths); Install / Update (download →
+//!     sha256-verify → place), a native picker for `user_supplied` files, "Install recommended mods".
+//!   - **Loader** — `cml_loader.cfg` (schema: `loader.toml`) and the game's own `chante.ini` options.
+//!   - **Launch** — the `d3d8.dll` proxy, stock mode, the Configuration Tool, launch the game.
 //!
-//! Linux / Steam Deck (ported from the Recettear launcher): the loader DLL is embedded (`CML_EMBED_DLL`), the
-//! game is found through Steam's libraries (the Special Edition and the 2012 edition), `--setup` / the first run of
-//! a downloaded copy does the whole install (`gamemode.rs`), and `--gamemode` (the "Chantelise Mods" Steam
-//! shortcut) opens a controller-first screen.
-//!
-//! The config editor is deliberately **per-mod** (a button on the mod itself), not a standalone
-//! path-picker — that matches how you actually configure an installed mod.
+//! Linux / Steam Deck: the loader DLL is embedded (`CML_EMBED_DLL`), the game is found through Steam's libraries,
+//! `--setup` / the first run of a downloaded copy does the whole install (`gamemode.rs`), and `--gamemode` (the
+//! "Chantelise Mods" Steam shortcut) opens a controller-first screen.
 
 // Release builds are windowed (no console); debug keeps the console for panics/logs + `--smoke`.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -49,10 +43,8 @@ mod version_tests {
     }
 }
 
-/// The exe names to probe when auto-detecting a game dir. The unpacked dev exe is tried first (only
-/// the scratch copy has it, and it's the one to launch there); a real Steam install falls through to
-/// `sotes_en.exe`.
-const GAME_EXES: &[&str] = &["sotes-trainer-oss.exe", "sotes_en.exe"];
+/// The exe name to probe when auto-detecting a game dir.
+const GAME_EXES: &[&str] = &[cml_core::steam::GAME_EXE];
 
 /// One trusted source's fetched state: its url + the parsed registry (or an error string).
 struct SourceState {
@@ -161,6 +153,8 @@ enum Then {
     Update,
     /// The setup screen's Install
     Setup,
+    /// Browse: "Install recommended mods"
+    Recommended(Vec<String>),
     /// One mod (Browse / Installed)
     Install { id: String, version: String, user_files: BTreeMap<String, PathBuf> },
 }
@@ -206,10 +200,6 @@ struct App {
     // Linux / Steam Deck
     gm: Option<gamemode::Gm>,   // the simple controller-first screen (Game Mode / first-run setup); None = full UI
     pad_rx: Option<mpsc::Receiver<pad::Pad>>,
-    other_games: std::cell::RefCell<std::collections::HashMap<u32, bool>>, // needs_game lookups (the setup screen asks every frame)
-    steam_apps: Vec<cml_core::steam::AppInstall>, // the game's installed Steam apps (Linux)
-    bgm_job: Option<platform::BgmJob>,            // a music conversion in flight
-    bgm_have: Option<Option<(usize, usize)>>,     // cached oss_bgm status (have, total)
 }
 
 impl Default for App {
@@ -228,8 +218,8 @@ impl Default for App {
                 .expect("bundled loader.toml is a valid schema (unit-tested in cml-core)"),
             loader_cfg: KvFile::new(),
             loader_cfg_dirty: false,
-            loader_dll: platform::loader_dll().map(|p| platform::path_str(&p)).unwrap_or_else(|| "version.dll".to_owned()),
-            game_exe: "sotes_en.exe".to_owned(),
+            loader_dll: platform::loader_dll().map(|p| platform::path_str(&p)).unwrap_or_else(|| "d3d8.dll".to_owned()),
+            game_exe: cml_core::steam::GAME_EXE.to_owned(),
             proxy: None,
             cfg: LauncherConfig::default(),
             new_source: String::new(),
@@ -245,10 +235,6 @@ impl Default for App {
             smoke_done: false,
             gm: None,
             pad_rx: None,
-            other_games: Default::default(),
-            steam_apps: Vec::new(),
-            bgm_job: None,
-            bgm_have: None,
         }
     }
 }
@@ -329,7 +315,7 @@ impl eframe::App for App {
                     ui.disable();
                 }
                 ui.add_space(8.0);
-                ui.heading("SotES Loader");
+                ui.heading("Chantelise");
                 ui.add_space(2.0);
                 ui.separator();
                 ui.add_space(2.0);
@@ -421,11 +407,15 @@ impl App {
         self.cfg = LauncherConfig::load();
         self.game_exe = self.cfg.game_exe.clone();
         // this build's own DLL; a path saved by an older launcher only when this build carries none
-        if platform::loader_dll().is_none() && !self.cfg.loader_dll.is_empty() && self.cfg.loader_dll != "version.dll" {
+        if platform::loader_dll().is_none() && !self.cfg.loader_dll.is_empty() && self.cfg.loader_dll != "d3d8.dll" {
             self.loader_dll = self.cfg.loader_dll.clone();
         }
-        self.steam_apps = cml_core::steam::installed_games();
-        if self.cfg.game_path.trim().is_empty() || !std::path::Path::new(self.cfg.game_path.trim()).join(&self.game_exe).is_file() {
+        if platform::as_config_tool() {
+            // started as the game's custom.exe: the game is right here
+            self.game_path = platform::own_dir().map(|p| platform::path_str(&p)).unwrap_or_default();
+            self.game_exe = GAME_EXES[0].to_owned();
+            self.use_game_dir();
+        } else if self.cfg.game_path.trim().is_empty() || !std::path::Path::new(self.cfg.game_path.trim()).join(&self.game_exe).is_file() {
             self.autodetect_game_dir();
         } else {
             self.game_path = self.cfg.game_path.clone();
@@ -438,8 +428,8 @@ impl App {
     }
 
     fn autodetect_game_dir(&mut self) {
-        // the Steam apps (appmanifests in every library, SD cards too), the Special Edition first
-        let steam = self.steam_apps.first().map(|a| (GameDir::new(a.dir.clone()), a.exes().first().copied().unwrap_or("sotes.exe").to_owned()));
+        // the Steam install (its appmanifest, any library, SD cards too), else any library folder holding the exe
+        let steam = cml_core::steam::find_app().map(|a| (GameDir::new(a.dir), GAME_EXES[0].to_owned()));
         match steam.or_else(|| GameDir::autodetect(GAME_EXES)) {
             Some((g, exe)) => {
                 self.game_path = g.root.display().to_string();
@@ -557,7 +547,7 @@ impl App {
         ui.heading("Loader settings");
         ui.label(
             egui::RichText::new(
-                "The loader's own cml_loader.cfg (the loader as \"mod zero\"). Voice + launcher settings apply at the next launch.",
+                "The loader's own cml_loader.cfg. Settings apply at the next launch.",
             )
             .small()
             .color(DIM),
@@ -571,12 +561,10 @@ impl App {
         let fields = self.loader_schema.config.clone();
         egui::ScrollArea::vertical().show(ui, |ui| {
             for f in &fields {
-                render_field(ui, f, "", &mut self.loader_cfg, &mut self.loader_cfg_dirty);
-                if let Some(d) = &f.description {
-                    ui.label(egui::RichText::new(d).small().color(DIM));
-                }
+                render_field(ui, f, "", &mut self.loader_cfg, &mut self.loader_cfg_dirty); // (with its description)
                 ui.add_space(6.0);
             }
+            self.render_game_options(ui);
         });
         if !self.loader_cfg.is_empty() && ui.button("Back to the recommended settings").on_hover_text("The current file is kept as cml_loader.cfg.bak").clicked() {
             if let Some(g) = self.game.clone() {
@@ -602,11 +590,51 @@ impl App {
                 .small()
                 .color(DIM),
         );
-        ui.label(
-            egui::RichText::new("Voice is applied at boot — relaunch the game for a voice change to take effect.")
-                .small()
-                .color(DIM),
-        );
+    }
+
+    /// The game's own options (what its Configuration Tool sets up), minus the ones the loader takes over.
+    fn render_game_options(&mut self, ui: &mut egui::Ui) {
+        use cml_core::chanteini::{Ini, PadLayout, GAME_OPTIONS, PAD_RECOMMENDED_TEXT};
+        let Some(g) = self.game.clone() else { return };
+        let Ok(mut ini) = Ini::load(&g.ini_path()) else { return };
+        let mut changed = false;
+        ui.separator();
+        ui.label(egui::RichText::new("Game settings (chante.ini)").strong());
+        ui.horizontal(|ui| {
+            let lay = ini.pad_layout();
+            ui.label(format!("Controller: {}", match lay {
+                PadLayout::Recommended => PAD_RECOMMENDED_TEXT,
+                PadLayout::BuiltIn => "the game's defaults (pause on LB)",
+                PadLayout::Custom => "your own layout",
+            }));
+            if lay != PadLayout::Recommended && ui.button("Use the recommended buttons").on_hover_text(PAD_RECOMMENDED_TEXT).clicked() {
+                ini.set_recommended_pad();
+                changed = true;
+            }
+        });
+        for o in GAME_OPTIONS {
+            let at = ini.choice(o);
+            let mut pick = at;
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt(o.key).selected_text(o.choices[at].0).width(80.0).show_ui(ui, |ui| {
+                    for (i, c) in o.choices.iter().enumerate() {
+                        ui.selectable_value(&mut pick, i, c.0);
+                    }
+                });
+                ui.label(o.label);
+            });
+            if pick != at {
+                ini.set_choice(o, pick);
+                changed = true;
+            }
+        }
+        if changed {
+            self.status = if cml_core::steam::game_running() {
+                "quit the game first (it rewrites chante.ini when it exits)".into()
+            } else {
+                match ini.save(&g.ini_path()) { Ok(()) => "saved chante.ini".into(), Err(e) => format!("{e:#}") }
+            };
+        }
     }
 
     fn save_loader_cfg(&mut self) {
@@ -638,7 +666,7 @@ impl App {
 
     // ── proxy ───────────────────────────────────────────────────────────────
     fn proxy_installer(&self) -> ProxyInstaller {
-        ProxyInstaller::new(PathBuf::from(&self.loader_dll), platform::system_version_dll(self.game.as_ref()))
+        ProxyInstaller::new(PathBuf::from(&self.loader_dll))
     }
     fn detect_proxy(&self) -> Option<ProxyState> {
         self.game.as_ref().and_then(|g| self.proxy_installer().detect(g).ok())
@@ -653,7 +681,7 @@ impl App {
             return;
         }
         if self.installed.is_empty() {
-            ui.label("No mods installed (no cml_installed.json entries). Install some from Browse.");
+            ui.label("No mods installed. Get some from Browse.");
             return;
         }
 
@@ -671,11 +699,20 @@ impl App {
         let mut toggle: Option<String> = None;
         let mut remove: Option<String> = None;
         let mut update_click: Option<String> = None;
+        let mut enabled_changed = false;
 
         egui::ScrollArea::vertical().show(ui, |ui| {
             for (id, title, has_config, fields, update) in &rows {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(title).strong());
+                    // on / off without uninstalling (the loader skips a mod that is off)
+                    let key = format!("{}{id}", gamemode::MOD_ENABLED_PREFIX);
+                    let mut on = self.mod_enabled(id);
+                    if ui.checkbox(&mut on, "").on_hover_text("Load this mod (applies at the next launch)").changed() {
+                        if on { self.mods_cfg.remove(&key); } else { self.mods_cfg.set(&key, "false"); }
+                        enabled_changed = true;
+                    }
+                    let name = egui::RichText::new(title).strong();
+                    ui.label(if on { name } else { name.weak().strikethrough() });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // An Update button appears (rightmost) only when a source has a newer version.
                         if let Some(v) = update {
@@ -721,6 +758,9 @@ impl App {
             }
         });
 
+        if enabled_changed {
+            self.save_mods_cfg();
+        }
         if let Some(id) = toggle {
             self.open_config = if self.open_config.as_deref() == Some(id.as_str()) { None } else { Some(id) };
         }
@@ -823,6 +863,26 @@ impl App {
             })
             .collect();
 
+        // the recommended set (`"default": true`): one click for the ones not installed yet
+        let missing: Vec<String> = self
+            .catalog
+            .iter()
+            .filter_map(|s| s.result.as_ref().ok())
+            .flat_map(|r| &r.mods)
+            .filter(|m| m.recommended && !self.manifest.is_installed(&m.id))
+            .filter(|m| m.latest().is_some_and(|v| !v.files.iter().any(|f| matches!(f, FileSpec::UserSupplied { .. }))))
+            .map(|m| m.id.clone())
+            .collect();
+        if has_game && !missing.is_empty() {
+            ui.horizontal(|ui| {
+                if ui.button(format!("Install recommended mods ({})", missing.len())).clicked() {
+                    let items = missing.iter().flat_map(|id| self.items_for(id, "")).collect();
+                    self.begin_download("Installing the recommended mods", items, Then::Recommended(missing.clone()));
+                }
+                ui.label(egui::RichText::new(missing.join(", ")).color(DIM));
+            });
+        }
+
         let mut install_click: Option<String> = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
             for (name, rows) in &sections {
@@ -900,6 +960,16 @@ impl App {
                 }
             }
             Then::Install { id, version, user_files } => self.do_install(&id, &version, user_files),
+            Then::Recommended(ids) => {
+                let mut failed = Vec::new();
+                for id in &ids {
+                    self.do_install(id, "", Default::default());
+                    if !self.manifest.is_installed(id) {
+                        failed.push(format!("{id}: {}", self.status));
+                    }
+                }
+                self.status = if failed.is_empty() { format!("installed {} mod(s)", ids.len()) } else { failed.join("  ·  ") };
+            }
         }
         self.fetched = None;
         if let Some(g) = self.gm.as_mut() {
@@ -1075,7 +1145,7 @@ impl App {
         };
 
         ui.horizontal(|ui| {
-            ui.label("Loader version.dll:");
+            ui.label("Loader d3d8.dll:");
             ui.text_edit_singleline(&mut self.loader_dll);
         });
         let state = self.proxy.unwrap_or(ProxyState::NotInstalled);
@@ -1083,15 +1153,19 @@ impl App {
             ProxyState::Installed => ("proxy installed ✓", egui::Color32::from_rgb(60, 160, 60)),
             ProxyState::NotInstalled => ("proxy not installed", egui::Color32::GRAY),
             ProxyState::Outdated => ("another loader build is installed — Install refreshes it", egui::Color32::from_rgb(200, 140, 40)),
-            ProxyState::Foreign => ("another version.dll is there (the old voice patch, or another tool's) — Install replaces it", egui::Color32::from_rgb(200, 140, 40)),
-            ProxyState::Disabled => ("stock mode: the loader is parked (version.dll.cml-off) — the game starts without mods", egui::Color32::from_rgb(200, 140, 40)),
+            ProxyState::Foreign => ("another d3d8.dll is there — Install keeps it as d3d8_chain.dll", egui::Color32::from_rgb(200, 140, 40)),
+            ProxyState::Disabled => ("stock mode: the loader is parked (d3d8.dll.cml-off) — the game starts without mods", egui::Color32::from_rgb(200, 140, 40)),
         };
         ui.label(egui::RichText::new(txt).color(col));
 
         ui.horizontal(|ui| {
             if ui.button("Install / repair proxy").clicked() {
                 match self.proxy_installer().install(&g) {
-                    Ok(s) => { self.proxy = Some(s); self.status = "proxy installed".into(); }
+                    Ok(s) => {
+                        self.proxy = Some(s);
+                        self.status = "proxy installed".into();
+                        self.first_settings(&g);
+                    }
                     Err(e) => self.status = format!("proxy install failed: {e:#}"),
                 }
             }
@@ -1101,6 +1175,7 @@ impl App {
                 self.gm = Some(gm);
             }
             if ui.button("Uninstall proxy").clicked() {
+                let _ = g.restore_config_tool();
                 match self.proxy_installer().uninstall(&g) {
                     Ok(()) => { self.proxy = self.detect_proxy(); self.status = "proxy removed".into(); }
                     Err(e) => self.status = format!("proxy uninstall failed: {e:#}"),
@@ -1122,7 +1197,7 @@ impl App {
         });
         match platform::prefix_state(&g) {
             platform::PrefixState::On => {
-                ui.colored_label(OK_GREEN, "Proton: loads the game folder's version.dll ✓");
+                ui.colored_label(OK_GREEN, "Proton: loads the game folder's d3d8.dll ✓");
             }
             platform::PrefixState::Off => {
                 ui.colored_label(WARN_ORANGE, "Proton: DLL override not set yet — Launch sets it");
@@ -1135,25 +1210,25 @@ impl App {
         if let Some(p) = platform::proton_line(&g) {
             ui.colored_label(DIM, p);
         }
-        if !cfg!(windows) {
-            if let Some((have, total)) = self.bgm_have.get_or_insert_with(|| platform::bgm_status(&g)).as_ref().copied() {
-                let busy = self.bgm_job.as_ref().map(|j| j.progress());
-                ui.horizontal(|ui| {
-                    ui.colored_label(if have == total { DIM } else { WARN_ORANGE }, format!("Music fix (oss_bgm): {have} / {total} tracks"));
-                    if let Some(p) = &busy {
-                        ui.label(p);
-                        ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
-                    } else if ui.button(if have == total { "Rebuild" } else { "Convert" }).clicked() {
-                        let dirs = self.gamemode_dirs();
-                        self.bgm_job = Some(platform::start_bgm(dirs, have == total));
+        ui.horizontal(|ui| {
+            use cml_core::gamedir::ConfigTool;
+            match g.config_tool() {
+                ConfigTool::Ours => {
+                    ui.colored_label(OK_GREEN, "Steam's “Configuration Tool” opens this launcher ✓");
+                    if ui.button("Put the game's own tool back").clicked() {
+                        self.status = match g.restore_config_tool() { Ok(()) => "original Configuration Tool restored".into(), Err(e) => format!("{e:#}") };
                     }
-                });
-                if let Some(r) = self.bgm_job.as_ref().and_then(|j| j.finished()) {
-                    self.status = r.join("  ");
-                    self.bgm_job = None;
-                    self.bgm_have = None;
+                }
+                ConfigTool::Original | ConfigTool::Missing => {
+                    if let Some(b) = platform::config_tool_bytes() {
+                        if ui.button("Make Steam's “Configuration Tool” open this launcher").clicked() {
+                            self.status = match g.install_config_tool(&b) { Ok(()) => "custom.exe → this launcher (original kept)".into(), Err(e) => format!("{e:#}") };
+                        }
+                    }
                 }
             }
+        });
+        if !cfg!(windows) {
             ui.horizontal(|ui| {
                 if ui.button(format!("Add “{}” to Steam + menu", platform::SHORTCUT_NAME)).clicked() {
                     let r = platform::self_install().and_then(|_| platform::add_desktop_entry()).and_then(|_| platform::add_steam_shortcut());
@@ -1186,8 +1261,11 @@ impl App {
         }
     }
 
-    fn gamemode_dirs(&self) -> Vec<(String, PathBuf)> {
-        self.game_dirs().into_iter().map(|(l, g)| (l, g.root)).collect()
+    /// The loader's first settings, loaded into the editor when they were written.
+    fn first_settings(&mut self, g: &GameDir) {
+        if let Ok(true) = platform::write_default_cfg(g) {
+            self.loader_cfg = KvFile::load(g.cml_loader_cfg()).unwrap_or_default();
+        }
     }
 
     fn launch_game(&mut self, g: &GameDir) {
@@ -1197,7 +1275,7 @@ impl App {
             return;
         }
         // Best-effort proxy install — NEVER block the launch on it. The dir usually already has our
-        // version.dll (from a prior install / stage), and a user without our bundled loader should
+        // d3d8.dll (from a prior install), and a user without our bundled loader should
         // still be able to launch. (This is why the button seemed dead before: the pre-launch install
         // failed because the launcher has no reference loader dll, and that aborted the whole launch.)
         // Stock mode is left alone: the user chose it above.
@@ -1207,6 +1285,7 @@ impl App {
             match self.proxy_installer().install(g) {
                 Ok(s) => {
                     self.proxy = Some(s);
+                    self.first_settings(g);
                     "loader installed".to_owned()
                 }
                 Err(_) => {
@@ -1218,7 +1297,7 @@ impl App {
                 }
             }
         };
-        // Linux / Proton: the prefix must load the game folder's version.dll
+        // Linux / Proton: the prefix must load the game folder's d3d8.dll
         let pfx = match platform::ensure_override(g) {
             Ok(platform::PrefixState::NoPrefix) => " — first start under Proton: no mods this time, they load from the next start",
             Err(_) => " — couldn't set Proton's DLL override (is the game running?)",
@@ -1293,7 +1372,7 @@ impl App {
 
         // Exercise the real install pipeline (HttpFetcher → download → sha256-verify → place →
         // manifest) — the exact path the Browse Install button runs. Needs --registry + --game.
-        if let Some(id) = &s.install {
+        for id in s.install.iter().flat_map(|l| l.split(',')).filter(|i| !i.is_empty()) {
             self.do_install(id, "", s.user_files.clone());
             out += &format!("[smoke] install {id}: {}\n", self.status);
             if let Some(g) = &self.game {
@@ -1308,7 +1387,7 @@ impl App {
         if let Some(g) = self.game.clone() {
             if s.proxy {
                 match self.proxy_installer().install(&g) {
-                    Ok(st) => { self.proxy = Some(st); out += &format!("[smoke] proxy: {st:?} (loader {})\n", self.loader_dll); }
+                    Ok(st) => { self.proxy = Some(st); self.first_settings(&g); out += &format!("[smoke] proxy: {st:?} (loader {})\n", self.loader_dll); }
                     Err(e) => out += &format!("[smoke] proxy FAIL: {e:#}\n"),
                 }
             }
@@ -1425,6 +1504,22 @@ fn render_field(ui: &mut egui::Ui, f: &ConfigField, mod_id: &str, kv: &mut KvFil
                 *dirty = true;
             }
         }
+        FieldKind::Text if !f.values.is_empty() => {
+            let sv = cur.into_text();
+            let mut pick = sv.clone();
+            ui.horizontal(|ui| {
+                ui.label(&label);
+                egui::ComboBox::from_id_salt((mod_id, f.key.as_str())).selected_text(&sv).show_ui(ui, |ui| {
+                    for v in &f.values {
+                        ui.selectable_value(&mut pick, v.clone(), v);
+                    }
+                });
+            });
+            if pick != sv {
+                f.store(kv, mod_id, ConfigValue::Text(pick));
+                *dirty = true;
+            }
+        }
         FieldKind::Text => {
             let mut sv = cur.into_text();
             ui.horizontal(|ui| {
@@ -1470,12 +1565,11 @@ fn main() -> eframe::Result<()> {
             app.cfg.sources = vec![r];
         }
         app.game_exe = app.cfg.game_exe.clone();
-        app.steam_apps = cml_core::steam::installed_games();
         match arg_after("--game") {
-            Some(d) => { app.steam_apps.clear(); app.game_path = d; app.use_game_dir(); }
+            Some(d) => { app.game_path = d; app.use_game_dir(); }
             None => app.autodetect_game_dir(),
         }
-        println!("SotES mod launcher setup — loading the mod list from {} source(s)…", app.cfg.sources.len());
+        println!("Chantelise Mods setup — loading the mod list from {} source(s)…", app.cfg.sources.len());
         app.catalog = fetch_all_sources(app.cfg.sources.clone());
         let log = app.run_setup(true);
         std::process::exit(if log.iter().any(|l| l.starts_with('✗')) { 1 } else { 0 });
@@ -1484,11 +1578,12 @@ fn main() -> eframe::Result<()> {
     // The simple screen: Game Mode (the Steam shortcut passes --gamemode; a gamescope session counts too), or the
     // setup when it is due (gamemode::needs_setup).  --full forces the full launcher.
     let full = args.iter().any(|a| a == "--full");
-    let game_mode = !full && smoke.is_none() && (args.iter().any(|a| a == "--gamemode") || platform::in_gamescope());
+    let game_mode = !full && smoke.is_none() && (args.iter().any(|a| a == "--gamemode") || platform::in_gamescope() || platform::as_config_tool());
     let setup = !full && smoke.is_none() && !game_mode && gamemode::needs_setup();
     let size = if game_mode { [1280.0, 800.0] } else if setup { [1000.0, 700.0] } else { [820.0, 600.0] };
     let mut vp = egui::ViewportBuilder::default().with_inner_size(size);
-    if game_mode {
+    // full screen in a gamescope session or with --gamemode; Steam's "Configuration Tool" on a desktop stays a window
+    if game_mode && (platform::in_gamescope() || args.iter().any(|a| a == "--gamemode")) {
         vp = vp.with_fullscreen(true);
     }
     let options = eframe::NativeOptions { viewport: vp, ..Default::default() };

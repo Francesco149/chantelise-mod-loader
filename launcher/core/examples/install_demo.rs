@@ -22,7 +22,7 @@ fn main() -> anyhow::Result<()> {
     use std::collections::BTreeMap;
 
     let mut args = std::env::args().skip(1);
-    let mod_id = args.next().unwrap_or_else(|| "autoload".into());
+    let mod_id = args.next().unwrap_or_else(|| "hello".into());
     let url = args.next().unwrap_or_else(|| {
         "https://raw.githubusercontent.com/Francesco149/chantelise-mods/master/registry.json".into()
     });
@@ -36,7 +36,7 @@ fn main() -> anyhow::Result<()> {
     let v = m.latest().ok_or_else(|| anyhow!("'{mod_id}' has no release yet"))?;
     println!("→ install {} v{} ({} file(s), over HTTPS, sha256-verified)", m.id, v.version, v.files.len());
 
-    let dir = std::env::temp_dir().join(format!("sml-install-demo-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("cml-install-demo-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
     let game = GameDir::new(&dir);
     let mut manifest = InstalledManifest::default();

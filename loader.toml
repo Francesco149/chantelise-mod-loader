@@ -1,4 +1,4 @@
-# loader.toml — the Recettear Mod Loader's own settings schema ("mod zero").
+# loader.toml — the Chantelise Mod Loader's own settings schema ("mod zero").
 #
 # The launcher renders this [config] with the same editor it uses for a mod's mod.toml and writes the values to
 # the game dir's flat `cml_loader.cfg` (bare `key=value`, what core/config.c reads; keys: core/gfx.h).  These are
@@ -7,8 +7,8 @@
 
 [mod]
 id          = "loader"
-name        = "Recettear Mod Loader"
-version     = "0.2.0"
+name        = "Chantelise Mod Loader"
+version     = "0.1.0"
 description = "The loader's own settings (graphics backend, display, widescreen, frame rate, dev overlay)."
 authors     = ["Francesco149"]
 
@@ -30,7 +30,7 @@ type        = "string"
 default     = "retail"
 values      = ["retail", "windowed", "borderless", "exclusive"]
 label       = "Display mode"
-description = "retail = what the game's own configuration tool says. borderless = a window covering the screen. exclusive = real fullscreen."
+description = "retail = what the game's own settings say (chante.ini). borderless = a window covering the screen. exclusive = real fullscreen."
 
 [config.width]
 type        = "int"
@@ -74,7 +74,7 @@ type        = "string"
 default     = "60"
 values      = ["60", "auto", "120", "144", "165", "240"]
 label       = "Frame rate"
-description = "60 = the game's own rate. auto = the display's refresh rate: frames between two game ticks are interpolated; the game's speed doesn't change."
+description = "60 = the game's own rate (it runs 60 ticks a second). auto = the display's refresh rate: frames between two game ticks are interpolated; the game's speed doesn't change."
 
 [config.aspect]
 type        = "string"
@@ -97,6 +97,12 @@ min         = 0
 max         = 100
 label       = "HUD anchor (widescreen)"
 description = "100 = HUD elements sit at the screen's edges, 0 = they stay inside the 4:3 area."
+
+[config.clip2d]
+type        = "bool"
+default     = true
+label       = "Clip 2D to the picture (widescreen)"
+description = "Keeps sprites and bars that leave the game's 4:3 area from showing in the added width."
 
 [config.depth]
 type        = "string"
@@ -122,14 +128,20 @@ type        = "string"
 default     = "auto"
 values      = ["auto", "off", "30", "40", "45", "50"]
 label       = "Low-refresh pacing"
-description = "The game's speed is tied to its frame rate: on a display slower than 60 Hz (Steam Deck at 40 Hz, Steam's frame limiter) it runs slow. auto = measure the display and show fewer frames while the game keeps its speed; N = always N frames a second; off = the game's own behaviour."
+description = "For a display slower than 60 Hz (Steam Deck at 40 Hz, Steam's frame limiter), where a game tied to its frame rate runs slow. auto = measure the display and show fewer frames while the game keeps its speed; N = always N frames a second; off = the game's own behaviour."
 
 [config.powersave]
 type        = "string"
 default     = "auto"
 values      = ["auto", "on", "off"]
 label       = "Power saver"
-description = "The game busy-waits the last few ms of every frame. on = sleep instead (less CPU, same speed). auto = on under Proton / Wine (Steam Deck, Linux), off on Windows."
+description = "For the busy wait at the end of a frame. on = sleep instead (less CPU, same speed). auto = on under Proton / Wine (Steam Deck, Linux), off on Windows."
+
+[config.padfix]
+type        = "bool"
+default     = true
+label       = "Controller fix"
+description = "Read each controller by its own layout (without it the game can take a DualShock's triggers for the right stick and spin the camera)."
 
 [config.safeboot]
 type        = "bool"
@@ -154,4 +166,4 @@ type        = "string"
 default     = "auto"
 values      = ["auto", "on", "off"]
 label       = "Music loop fix"
-description = "Under Proton / Wine the music plays once, then stays silent as long as the track, and resumes mid-track after a scene change. on = loop it like Windows does. auto = on under Proton / Wine, off on Windows."
+description = "Proton / Wine can loop the game's music wrongly. on = loop it like Windows does. auto = on under Proton / Wine, off on Windows."
