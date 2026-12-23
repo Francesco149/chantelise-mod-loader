@@ -22,7 +22,7 @@
 -- Where Steam is looked for: the registry (HKCU\Software\Valve\Steam SteamPath, HKLM …\Valve\Steam InstallPath),
 -- the library this game itself is installed in (…\steamapps\common\<game>), Proton's
 -- STEAM_COMPAT_CLIENT_INSTALL_PATH / the usual Linux folders through wine's Z: drive, and hints.
-local log = ...
+local log, game_dir = ...
 local ffi = require('ffi')
 
 ffi.cdef [[
@@ -35,7 +35,6 @@ uint32_t GetFileAttributesA(const char *);
 int CreateDirectoryA(const char *, void *);
 int DeleteFileA(const char *);
 int RemoveDirectoryA(const char *);
-uint32_t GetModuleFileNameA(void *, char *, uint32_t);
 uint32_t GetEnvironmentVariableA(const char *, char *, uint32_t);
 long RegOpenKeyExA(uintptr_t, const char *, uint32_t, uint32_t, uintptr_t *);
 long RegQueryValueExA(uintptr_t, const char *, uint32_t *, uint32_t *, uint8_t *, uint32_t *);
@@ -113,11 +112,7 @@ function fs.remove(p)
   if fs.is_dir(p) then return K.RemoveDirectoryA(p) ~= 0 end
   return K.DeleteFileA(p) ~= 0
 end
-do
-  local buf = ffi.new('char[520]')
-  local n = K.GetModuleFileNameA(nil, buf, 520)
-  fs.game_dir = ffi.string(buf, n):match('^(.*[\\/])') or ''
-end
+fs.game_dir = game_dir   -- as the ANSI calls can open it (loader.c, find_gamedir)
 
 -- ── steam ────────────────────────────────────────────────────────────────────────────────────────────────────────
 local steam = {}

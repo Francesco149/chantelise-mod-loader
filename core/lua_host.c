@@ -363,7 +363,8 @@ static int g_nlib;
 static void lib_lua_init(lua_State *L, const char *what, const char *src) {
     if (luaL_loadbuffer(L, src, strlen(src), what) != 0) { ml_log("[lua] %s: %s", what, lua_tostring(L, -1)); lua_pop(L, 1); return; }
     lua_pushcfunction(L, l_ui_log);
-    if (lua_pcall(L, 1, 1, 0) != 0) { ml_log("[lua] %s: %s", what, lua_tostring(L, -1)); lua_pop(L, 1); return; }
+    lua_pushstring(L, g_gamedir);
+    if (lua_pcall(L, 2, 1, 0) != 0) { ml_log("[lua] %s: %s", what, lua_tostring(L, -1)); lua_pop(L, 1); return; }
     if (lua_istable(L, -1)) {
         lua_pushnil(L);
         while (lua_next(L, -2)) {

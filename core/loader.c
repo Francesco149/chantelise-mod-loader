@@ -349,13 +349,30 @@ __declspec(dllexport) IDirect3D8 *WINAPI Direct3DCreate8(UINT sdk) {
     return d3dw_wrap_factory(real);
 }
 
+// Our folder as fopen & co. can open it.  They speak the PC's ANSI code page: a folder it can't spell (Japanese on an English Windows)
+// goes by its 8.3 name, or where the drive has none by "." (the game only runs with its folder as the current one).
+static void find_gamedir(HINSTANCE h) {
+    WCHAR w[MAX_PATH] = L"", s[MAX_PATH];
+    GetModuleFileNameW(h, w, MAX_PATH); w[MAX_PATH - 1] = 0;
+    WCHAR *bs = wcsrchr(w, L'\\');
+    if (bs) bs[1] = 0;
+    BOOL lost = FALSE;
+    int n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, w, -1, g_gamedir, MAX_PATH, NULL, &lost);
+    if (n && !lost) return;
+    DWORD k = GetShortPathNameW(w, s, MAX_PATH);
+    if (k && k < MAX_PATH) {
+        lost = FALSE;
+        n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, s, -1, g_gamedir, MAX_PATH, NULL, &lost);
+        if (n && !lost) return;
+    }
+    strcpy(g_gamedir, ".\\");
+}
+
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(h);
         InitializeCriticalSection(&g_log_cs); g_log_cs_init = 1;
-        GetModuleFileNameA(h, g_gamedir, MAX_PATH); g_gamedir[MAX_PATH - 1] = 0;
-        char *bs = strrchr(g_gamedir, '\\');
-        if (bs) bs[1] = 0; else g_gamedir[0] = 0;
+        find_gamedir(h);
         _snprintf(g_logpath, MAX_PATH, "%scml.log", g_gamedir);
         crashlog_init(g_logpath);
         bootui_attach();
