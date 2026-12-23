@@ -15,7 +15,8 @@
 | **W** wardrobe | recolour Elise and Chante by region; mod `wardrobe` | `core/recolor.c/h`, `core/imgfile.c`; [M] `mods/wardrobe`, `tools/wardrobe` |
 | **Q** quality of life | after the community research: `core/lua/world.lua`, `core/lua/store.lua`; mods `qol`, `treasure-guide` | those |
 | **D** Deck | baseline, pads, Proton fixes, performance | `tools/deck`, `docs/STEAMDECK*.md`, `core/bgmloop.c`, `core/pace.c` |
-| **L** launcher | port of the launcher | `launcher/`, `steamdeck/`, `loader.toml`, `tools/release.py` |
+| **L** launcher | **done** (2026-12-23, on fakes: not yet with the real DLL, the real `custom.exe`, the Deck) | `launcher/`, `steamdeck/`, `loader.toml`, `tools/release.py` |
+| **T** treasure guide | `mod.game.places`, mod `guide` | `core/lua/places.lua`; [M] `mods/guide` |
 
 ## How a piece is worked
 - Own worktree: `git worktree add /mnt/ephemeral/chantelise-mod-loader/wt/NAME -b NAME master`; build there (first build compiles LuaJIT, 1 min). Run names start with
