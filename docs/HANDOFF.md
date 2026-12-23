@@ -21,7 +21,7 @@
 | **L** launcher | **done** (2026-12-23, on fakes: not yet with the real DLL, the real `custom.exe`, the Deck) | `launcher/`, `steamdeck/`, `loader.toml`, `tools/release.py` |
 | **T** treasure guide | **done** (2026-12-23), [M] `docs/mods/guide.md`: all 40 chests' conditions raised live. Not tried: the pad's View button, story steps before the palace | `core/lua/places.lua`; [M] `mods/guide` |
 | **I** integration | all mods together, see the list below | anything but D2's and M's files |
-| **X** Windows | play copy, launcher, Steam exe, real exclusive mode on cutestation | `tools/win_*.py` |
+| **X** Windows | **done** (2026-12-23), see below | `tools/win_*.py`, `tests/win_*`, `tests/lua/win_*` |
 
 ## How a piece is worked
 - Own worktree: `git worktree add /mnt/ephemeral/chantelise-mod-loader/wt/NAME -b NAME master`; build there (first build compiles LuaJIT, 1 min). Run names start with
@@ -50,7 +50,7 @@ a real DualShock and a real mouse by hand.
 - Guide and pause pages: the page frame's lower right corner cuts "Play Time"; hairline seams in the window frame at some sizes (`ui.panel`); "Button 1 / 3" and
   "H / View" in our own texts should name the player's real button, as qol does for the lessons.
 - chantelise-foss's replays drift under the loader after some thousand frames (guide's report): find the cause, it weakens every long `det`.
-- A save made with all mods on loads in the vanilla exe. Windows: `tools/win_install.py`, `win_launcher.py`, `win_steam.py` ported, not yet run.
+- A save made with all mods on loads in the vanilla exe.
 
 ## Piece T (2026-12-23): done
 `mod.game.places` (`core/lua/places.lua`, MOD-FORMAT) + mod `guide` ([M] `docs/mods/guide.md`): chest mark and hint panel anchored with the map, Guide page in the
@@ -58,7 +58,14 @@ pause menu. Test `tests/lua/guide.lua`; `cml det leg-16-palace --mods guide` ide
 server). Core touch: `ui` pages have `select`. Open: hairline seams at some `ui.panel` sizes in scaled modes; chantelise-foss replays drift under the loader after some
 thousand frames; the mods registry has no `tools/registry/notes.json` yet (`_default` should name `guide`).
 
+## Piece X (Windows, 2026-12-23): done
+Release built end to end, set up, played and uninstalled on cutestation; the Steam exe in Steam's folder; full-screen modes; pad; music. How: `docs/TESTING.md`. Fixed on the way: a folder name outside the
+PC's ANSI code page (no settings, no mods), borderless after a smaller exclusive mode, DPI scaling, the launcher's window at 150 %, a refused write explained, build paths with the user's name in the binaries.
+Open: a second monitor (that PC has one); the launcher at 150 % seen under wine only; SmartScreen's prompt did not come on that PC; `scale=2` in a first Windows setup? (now 1: a weak chip with a 4K screen).
+The owner's copy: `C:\cml-play`, desktop shortcut "Chantelise (modded)".
+
 ## Human queue
+- Windows by eye and ear: the shortcut "Chantelise (modded)" (borderless, 144 Hz, sound on); real exclusive with Alt+Tab; a real pad.
 - Camera by hand: a DualShock without Steam Input (no spin, stick turns, plug it in while playing); mouse speed on a real mouse; stick speed; one locked boss; is "Follow Her" wanted on by default?
 - Quality of life by hand: five beeps the right length for the low-health alarm (nobody has heard it: tests are muted)? Die to a boss, Yes, then No. A few fights with
   Stone Order and Automatic Pick-Up on.

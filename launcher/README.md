@@ -27,6 +27,9 @@ registries (`Francesco149/chantelise-mods` `registry.json` by default; every fil
 - Controller: the shipped `chante.ini` already has the recommended pad row; the setup writes it only over the exe's
   built-in defaults (no pad rows: pause on LB).  A player's own layout is kept.
 
+- Windows: a first setup writes `borderless`, `aspect=fill`, `vsync=on`. A refused write (Program Files; Steam's own folder is not protected) is explained (`platform::plain`). The window shrinks to the room above
+  the taskbar (`fit_window`). SmartScreen: unsigned; Defender finds nothing (2026-12-23).
+
 ## Testing without the desktop or a real game
 A fake Steam library in a temp `HOME` (`steamapps/appmanifest_70420.acf`, `common/Chantelise/{chantelise.exe,
 chante.ini}`, `compatdata/70420/pfx/user.reg`, `userdata/<id>/config/`), a stub `steam` on `PATH`, a local registry

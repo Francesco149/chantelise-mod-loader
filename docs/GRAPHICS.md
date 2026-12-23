@@ -49,6 +49,8 @@ loads the whole scene again and leaves black behind an open pause menu. `soft_ap
 Sprites and effects are point-sampled pixel art drawn at any size: at 1080p with `scale=1` their pixels are uneven and crawl when they move, and leaves flicker. **`scale=2` is the best default**
 (even pixels, smooth edges, 0.3 ms more or less on a desktop card); 1 is for the Deck's battery or a weak chip. 3 and 4 add little.
 `display=exclusive` in a mode the display does not have falls back to `borderless`.
+**Display scaling** (125 %, 150 %: most laptops): the game doesn't know it, and Windows would hand it a 1280x720 screen and stretch the result. The loader declares it DPI aware (`dpiaware=0` = retail), so
+`borderless` is the screen's real pixels; a window keeps its pixels and looks smaller than stock.
 
 ## Cost
 Windows 11, real GPU, `fps=144`: 144 presents and 60.0 ticks a second, the shown moment moves 6.94 ms a present (deviation 0.00).

@@ -11,6 +11,10 @@ Everything runs the real exe under wine (`tools/cml`, silent, own prefix). Slow 
 | high refresh, live | `tools/cml up R --save SHA --cfg fps=144 vsync=off …`, then `tests/lua/interp.lua` |
 | high refresh, pictures | `--cfg interp_census=1 --mods interp_shots` (α 0, 0.5, 1 against the real frames; α 1 must equal the real one) or `interp_scan` + `tools/interp_scan.py` |
 | Windows, real GPU, muted | `tools/win_run.py TAG --mods perf --modcfg perf.maps=0,1,28 --cfg width=1280 height=720 aspect=fill fps=144 vsync=off` (presents, ticks, ms a replay, pictures) |
+| the same with `cml test` files, beside a script, with chante.ini lines | `tools/win_run.py TAG --test tests/lua/win_modes.lua --screen …`, `--during tests/win_alttab.ps1`, `--ini winmode=0` |
+| Windows, the release as a player gets it | `tools/win_launcher.py TAG [--name "Für Élise 妖精"] [--readonly] [--old DLL]`: set up, play, uninstall, folder compared; `tools/win_ui.py`: the launcher's window, clicked and photographed |
+| Windows, the Steam exe | `tools/win_steam.py TAG`: in Steam's folder, which ends exactly as it was |
+| the owner's play copy there | `tools/win_install.py --check` |
 | render-only proof | `tools/cml det SCENARIO --end-at F --also-dump F,F --cfg-a … --cfg-b …`; `CML_DET=name` = a run dir of your own |
 | as on a PC without `d3dx9_43.dll` | `--cfg d3dx=0`; `vs=text` + `--dll d3dx9_43.dll` (Microsoft's) = d3d8to9's own shader translation |
 
@@ -20,3 +24,10 @@ mod's `*.txt` while a `det` runs: each side copies it.
 
 Proven identical 2026-12-23: 4:3 against 16:9 over `pause-pages shop title-pages leg-15-town-ch5 map-teller` and the Volcanicrab fight (`--base tour`); replays over `shop` and the same fight.
 Short scenarios: `title-pages`, `pause-pages`, `shop`, `map-teller`, `leg-15-town-ch5`, `title-newgame-rd` (1000 to 2200 frames).
+
+## The PC of the Windows tests is the owner's
+`tools/win_common.py`: what takes the screen (`borderless`, `exclusive`, `--screen`) starts only when nobody touched the PC for 10 minutes and ends as soon as somebody does (`win_common.py idle`).
+A program that goes full screen, or a pad plugged in while Steam runs (its desktop layout moves the mouse), counts as input for Windows. Every game is muted from outside too, and the mute is
+taken off after: Windows remembers it **per exe path**, so a muted test of the Steam exe would leave the player's game silent. A killed start counts for the boot guard: `bootguard=0` when starting many times.
+Seen 2026-12-23 (Windows 11, RTX 5060, one 1080p 144 Hz monitor): `winmode=0` stock died in 14 of 14 starts, with the loader 0 of 14; exclusive 1920x1080, 1280x720, 1024x768 at 60 and 144 Hz changed
+while playing, Alt+Tab out and back; the town's music repeats without a gap (`win_music.lua`); an Xbox pad plugged in, pulled out while held, plugged in again (`win_pad`).
