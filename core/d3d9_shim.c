@@ -57,6 +57,7 @@ static char g_shot[MAX_PATH];
 static int  g_shot_which;
 static int  g_fake_lost;      // test: 1 = the next Present reports DEVICELOST, 2 = lost until the game Resets
 static uint32_t g_resets, g_soft;
+static DWORD g_reset_t0;
 static int  g_want_soft;      // mod.gfx.apply: replace the targets before the next Present (soft_apply)
 void *d3d8to9_surface9(void *surface8);   // d3d8to9.cpp
 
@@ -381,6 +382,7 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Present(IDirect3DDevice9 *T
     }
     if (g_fake_lost) { g_fake_lost = 2; return D3DERR_DEVICELOST; }
     if (!d->game) return IDirect3DDevice9_Present(d->real, src, dst, wnd, dirty);
+    if (g_reset_t0) { ml_log("[d3d9] scene loaded again %lu ms after the Reset began", (unsigned long)(GetTickCount() - g_reset_t0)); g_reset_t0 = 0; }
     if (interp_device_lost()) return D3DERR_DEVICELOST;   // a replay's Present saw the loss first
     if (interp_game_present()) return D3D_OK;             // frame k recorded: replays present it (core/interp.h)
     if (pace_skip_present()) return D3D_OK;               // capped below 60: this tick isn't shown (core/pace.h)
@@ -404,6 +406,7 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Reset(IDirect3DDevice9 *Thi
     g_fake_lost = 0;
     g_resets++;
     g_want_soft = 0;
+    g_reset_t0 = GetTickCount() | 1;
     if (d->chain) { IDirect3DSwapChain9_Release(d->chain); d->chain = NULL; }
     interp_drop();   // held frames keep default-pool RTs alive: Reset would fail
     overlay_lost();
