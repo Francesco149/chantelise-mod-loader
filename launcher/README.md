@@ -20,6 +20,9 @@ registries (`Francesco149/chantelise-mods` `registry.json` by default; every fil
 - Proxy: a foreign `d3d8.dll` -> `d3d8_chain.dll` (back on uninstall); stock mode parks ours as `d3d8.dll.cml-off`.
   A loader is known by the string `cml_loader.cfg`, its version by `cml_loader_version=X;`: **a newer one is never
   replaced by an older one.**  Replacing a loader deletes `cml_boot.state`.
+- Uninstall (Game Mode's row, `--uninstall [--purge] [--game DIR]`): the loader, the Proton override and our `custom.exe` go, the game's own come
+  back; `--purge` / "Remove everything" takes mods, settings and logs too.  Saves and `cml_saves` stay.
+- Play goes through `steam://launch/70420/default`: no "Play / Config Utility" question from Steam.
 - Mods: on / off = `cml.enabled.<id>` in `cml_mods.cfg`.  The setup ticks the registry's `"default": true` mods; one
   left out or removed is not picked again.  String settings may list `values = [...]` -> a drop-down.
 - Update = mods + loader + (Linux, the installed copy) the launcher itself: the release pinned in the default

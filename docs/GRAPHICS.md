@@ -66,7 +66,7 @@ A live settings change: 2 to 21 ms without a Reset (once 120 ms on a loaded mach
 
 **Proton.** `backend=d3d8` runs on wined3d, which waits for its command thread at every skinned subset: the main thread takes a whole core in town (`STEAMDECK-baseline.md`); DXVK needs 26 %.
 `backend=d3d9` (default) goes to the system's d3d9, which is DXVK there. Read for anything that would make DXVK wait in a frame: no lock of a default-pool buffer, no read-back but for a screenshot, state reads
-(`GetTransform`, `GetTexture`, `GetLevelDesc`) answered by the CPU side; the recorder copies vertices and constants from the game's memory, never from the device. Not measured on the Deck yet.
+(`GetTransform`, `GetTexture`, `GetLevelDesc`) answered by the CPU side; the recorder copies vertices and constants from the game's memory, never from the device. On the Deck: `STEAMDECK.md` (town 4.1 W, main thread 25 %).
 
 ## Known limits
 - After thirteen or so different places entered by warps alone the game's own texture table is full and it stops at a message box (also with `backend=d3d8`); a scene change empties it. Only the test mod `tour` gets there.
