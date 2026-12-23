@@ -3,7 +3,7 @@
 ## State (2026-12-23)
 - Forked, bound to Chantelise 1.16, builds; under wine the title, town and field run on `backend=d3d9` with `aspect=fill` (3D Hor+ right, 2D centred: no
   HUD table yet), lockstep replays chantelise-foss's scenarios.
-- Lua side: only `mod.game.scene`; `ui.lua`, `store.lua`, `world.lua` are stubs.
+- Lua side: `mod.game.scene`; `mod.ui.native` + `mod.config` pages done (`tests/lua/ui.lua`, `ui_display.lua`), mod `display` too; `store.lua`, `world.lua` are stubs.
 - Deck: the game is installed (same exe), never started there before 2026-12-23.
 
 ## Pieces (one agent each; owner of files)
