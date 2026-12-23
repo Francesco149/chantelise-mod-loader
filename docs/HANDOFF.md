@@ -14,7 +14,7 @@
 | **U** UI | **done** (2026-12-23). `mod.ui.native`: mod pages in the title's and the pause menu's Options, title line, toasts, `on_draw`, `mod.config` pages; mod `display` | `core/lua/ui.lua`, `core/lua/config.lua`, `core/label.c`, `tests/lua/ui*`, `tests/mods/ui_demo`; [M] `mods/display` |
 | **C** camera | `mod.game.camera`, `mod.game.heroine`, input (mouse, right stick, raw); mod `modern-camera` | `core/lua/game.lua`, `core/input.c/h`, `tests/lua/camera*`; [M] `mods/modern-camera` |
 | **W** wardrobe | **done** (2026-12-23), first-load times on the Deck still to be measured. Recolour Elise and Chante by region; mod `wardrobe` | `core/recolor.c/h`, `core/imgfile.c`; [M] `mods/wardrobe`, `tools/wardrobe` |
-| **Q** quality of life | after the community research: `core/lua/world.lua`, `core/lua/store.lua`; mods `qol`, `treasure-guide` | those |
+| **Q** quality of life | **done** (2026-12-23), [M] `docs/mods/qol.md`. Not tried: the R key, a boss beaten in a real fight, retry on the Aquan / Zephyran / last bosses, the travelling merchant | `core/lua/world.lua`, `core/lua/store.lua`; [M] `mods/qol` |
 | **D** Deck baseline | **done** (2026-12-23): `docs/STEAMDECK-baseline.md`. 40 Hz = slow motion; wined3d stalls per skinned subset (a core pinned, 8.6 W in town; DXVK 4.0 W); music silent every second pass; opening movie invisible | `docs/STEAMDECK-baseline.md` |
 | **D2** the loader on the Deck | install through the launcher, before / after, pacing, music, picture, controls | `tools/deck`, `docs/STEAMDECK.md`, `steamdeck/`, `core/bgmloop.c`, `core/pace.c` |
 | **M** movie | the opening movie visible under Proton, skippable | `core/movie.c/h`, `tests/lua/movie*` |
