@@ -19,7 +19,9 @@
 | **D2** the loader on the Deck | install through the launcher, before / after, pacing, music, picture, controls | `tools/deck`, `docs/STEAMDECK.md`, `steamdeck/`, `core/bgmloop.c`, `core/pace.c` |
 | **M** movie | the opening movie visible under Proton, skippable | `core/movie.c/h`, `tests/lua/movie*` |
 | **L** launcher | **done** (2026-12-23, on fakes: not yet with the real DLL, the real `custom.exe`, the Deck) | `launcher/`, `steamdeck/`, `loader.toml`, `tools/release.py` |
-| **T** treasure guide | `mod.game.places`, mod `guide` | `core/lua/places.lua`; [M] `mods/guide` |
+| **T** treasure guide | **done** (2026-12-23), [M] `docs/mods/guide.md`: all 40 chests' conditions raised live. Not tried: the pad's View button, story steps before the palace | `core/lua/places.lua`; [M] `mods/guide` |
+| **I** integration | all mods together, see the list below | anything but D2's and M's files |
+| **X** Windows | play copy, launcher, Steam exe, real exclusive mode on cutestation | `tools/win_*.py` |
 
 ## How a piece is worked
 - Own worktree: `git worktree add /mnt/ephemeral/chantelise-mod-loader/wt/NAME -b NAME master`; build there (first build compiles LuaJIT, 1 min). Run names start with
@@ -44,7 +46,10 @@ a real DualShock and a real mouse by hand.
   fishing gauge, staff roll's last band; real exclusive mode on Windows; a warp chain stops at a full texture table after ~13 places, also stock: say so in the docs.
 - `docs/DESIGN.md` brought up to what G, C, W, Q built.
 - UI: the pause menu's option pages at 16:10 / 16:9; the wide frame's corner touches "Play Time"; a nine-row pause list (Practice Mode).
-- [M] `tools/registry/notes.json` (versions, notes, `_default` = the mods a first setup turns on) -> `registry.json`; authors the same in every `mod.toml`.
+- [M] `registry.json` is made by `tools/registry/registry.py` at the release (notes are written), not kept before.
+- Guide and pause pages: the page frame's lower right corner cuts "Play Time"; hairline seams in the window frame at some sizes (`ui.panel`); "Button 1 / 3" and
+  "H / View" in our own texts should name the player's real button, as qol does for the lessons.
+- chantelise-foss's replays drift under the loader after some thousand frames (guide's report): find the cause, it weakens every long `det`.
 - A save made with all mods on loads in the vanilla exe. Windows: `tools/win_install.py`, `win_launcher.py`, `win_steam.py` ported, not yet run.
 
 ## Piece T (2026-12-23): done
