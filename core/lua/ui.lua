@@ -984,7 +984,9 @@ function N.install()
     if pause_host() == 'hub' then
       local list = host_pages('hub')
       empty[0] = 0
-      ffi.copy(buf, clean(N.pause_help or (#list == 1 and list[1].help) or 'Settings of your mods.'))
+      local names = {}
+      for i, p in ipairs(list) do names[i] = p.title end
+      ffi.copy(buf, clean(N.pause_help or (#list == 1 and list[1].help) or 'From your mods: ' .. table.concat(names, ', ') .. '.'))
       ffi.cast(PU, c.esp)[2] = tonumber(ffi.cast('unsigned', buf))
     end
   end })

@@ -93,6 +93,15 @@ local co = coroutine.create(function()
     check('a flick = one press of next target', seen and not again)
     c.set_lock(nil)
   else TEST.log[#TEST.log + 1] = '--   nobody to lock on to here' end
+  -- the triggers as buttons (off by default)
+  local function trigger(l, r) stick(0, 0); pad.lt, pad.rt = l, r; frames(4); return bit.band(mod.input.mask(), P.CAMERA) ~= 0, bit.band(mod.input.mask(), P.MAGIC) ~= 0 end
+  local l0, r0 = trigger(1, 1)
+  check('triggers: nothing while the option is off', not l0 and not r0)
+  s.o.triggers = 'on'; s.claim()
+  local l1, r1 = trigger(1, 0); local l2, r2 = trigger(0, 0); local l3, r3 = trigger(0, 1)
+  check('left: lock on, right: magic', l1 and not r1 and not l2 and not r2 and not l3 and r3)
+  check('they are taken for other mods', not mod.game.text.claim('a third', 'RT'))
+  s.o.triggers = 'off'; s.claim(); stick(); frames(60); c.set_lock(nil)
   local st = m.read_i32(0x9b272e4); m.write_i32(0x9b272e4, 1)
   check('a scripted camera is left alone', c.state() == 'scripted' and not c.turn(0.1)); m.write_i32(0x9b272e4, st)
   s.o.walls = walls; mod.input.gamepad = real

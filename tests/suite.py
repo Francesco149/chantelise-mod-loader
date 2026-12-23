@@ -22,6 +22,7 @@ T = {
     "qol_rows": dict(mods="qol", save=SAVE, cfg=WIDE),
     "qol_hud": dict(mods="qol", save=SAVE, cfg=["width=1280", "height=720", "aspect=fill", "hud=100"], modcfg=["qol.boss_gauge=true"]),
     "together": dict(mods="", save=SAVE, cfg=WIDE),
+    "mouse_jump": dict(mods="", save=SAVE, cfg=WIDE),
     "gfx": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),
     "wide": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),
     "apply": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),

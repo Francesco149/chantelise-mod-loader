@@ -1,6 +1,7 @@
 # Mod format and API
 
 The `mod.toml` fields, the Lua `mod.*` table and the native ABI are the Recettear loader's (`../recettear-mod-loader/docs/MOD-FORMAT.md`, API 1.26) where not listed here.
+`[loader] api`: this loader is **1.27** (1.27: `mod.game.text.bound claim pad named`, `page.order`, `page.help`); a mod that asks for more is not loaded and the log says so.
 This file lists what exists for Chantelise; a row lands with its test. ✅ = works and tested here.
 
 ## mod.game.scene ✅
@@ -19,6 +20,7 @@ plugged in or out while the game runs are followed (not in lockstep).
 | `mod.input.right_stick(on)` | false: retail does not see the right stick (a mod reads it); keys and bindings stay |
 | `mod.input.map(vk, bits \| 0)` | a key or mouse button (1 L, 2 R, 4 M) counts as these `PAD` bits, in the poll itself |
 | `mod.input.focused()` | the game's window is in front |
+| `mod.input.mouse()` | as Recettear's; motion is left out for 6 ticks around a change of the screen mode, the window's size or the focus and after a stop of 0.25 s: the pointer jumps there with no hand on it (`tests/lua/mouse_jump.lua`) |
 
 ## mod.game.camera ✅ (`tests/lua/camera.lua`)
 Two halves. **The heading is the game's**: walking is relative to it, so turning it changes play exactly as the game's camera buttons do. **The drawn view is the picture's
@@ -75,7 +77,7 @@ A mod whose settings are declared in its `mod.toml` needs one line instead: `mod
 | `"pause"` | under an entry of its own in the pause menu, after Options. One entry for all mods: it bears the page's title if there is one page, else "Mods" (`ui.pause_label`, `ui.pause_help` override); several pages turn with Left / Right on the header |
 
 What the player does: Options opens on the game's page as always. Up from its first row goes to the header (the page's name, arrows beside it); Left / Right there turn
-the page, Down goes in. On a page Up / Down move, Left / Right change the value, Button 1 does the row's action (or the next value), Button 3 the row's `alt`
+the page, Down goes in. The two camera buttons (LB / RB) turn the page from any row. On a page Up / Down move, Left / Right change the value, Button 1 does the row's action (or the next value), Button 3 the row's `alt`
 (by custom: back to the default), Button 2 leaves Options. Mouse: pointing chooses a row, left / right button = next / previous value, the wheel scrolls, the
 header's arrows can be clicked, right button beside the rows = back.
 
@@ -88,7 +90,7 @@ A **row** is a table; the helpers only build one.
 | `step = fn(dir)` | Left / Right (−1 / 1); return `false` if nothing changed (no sound) |
 | `activate = fn()` | Button 1; return `false` to refuse (the game's "no" sound). Without it Button 1 steps, unless `no_button` |
 | `alt = fn()` | Button 3 |
-| `help` | string or fn → string: the pause menu's help window (two lines), one small line on the title. A table = the lines themselves |
+| `help` | (in all of a page's texts "Button 1" to "Button 7" become the names of the player's own keys or pad buttons) string or fn → string: the pause menu's help window (two lines), one small line on the title. A table = the lines themselves |
 | `enabled = fn()` | false: grey and dead |
 | `swatch = fn()` | → 0xAARRGGBB: a sample of the colour before the value |
 | `center` | the label in the middle |
@@ -108,6 +110,9 @@ A **row** is a table; the helpers only build one.
 | `hidden` | the page is left out |
 | `visible` | rows shown at most (title 5, pause 6); more rows scroll |
 | `width` | inner width of the window (title 460, pause 430) |
+| `order` | its place among all pages, lower first; 50 = in the order they were made |
+| `help` | on `"pause"`: the entry's help line in the pause menu |
+| `select` | a row (from 0): the cursor goes there once, on opening or after the row that set it |
 | `on_open(page)`, `on_close(page)` | it comes up / is left (rebuild `rows` in `on_open` for a list that follows the game) |
 | `on_change(page, row)` | after a row changed something |
 | `draw(dx, dy, row)` | more pictures over the page; `dx` = how far it is from its place while it slides |
@@ -115,8 +120,8 @@ A **row** is a table; the helpers only build one.
 `state()` → {host, page, row, top, header, title, pages}; `pages()` → titles.
 
 ### mod.config
-`page{ title, menu = "options", keys = {…}, preset_row, reset_row, width }` makes the page from the `[config.*]` tables of `mod.toml`: a "Preset" row if there are `[presets]`,
-a row for each setting that is not `hidden` (`label`, `description` or `help`), and "Default settings" at the end. Button 3 puts one row back. `row(key)` = one such row for a page of your own; `reset()`;
+`page{ title, menu = "options", keys = {…}, preset_row, reset_row, width, order }` makes the page from the `[config.*]` tables of `mod.toml`: a "Preset" row if there are `[presets]`,
+a row for each setting that is not `hidden` (`label`, `description` or `help`), and "Default settings" (for this page's rows) at the end. Button 3 puts one row back. `row(key)` = one such row for a page of your own; `reset()`;
 `get set schema presets preset apply_preset on_change` as in Recettear's loader.
 
 ### Toasts
@@ -206,7 +211,7 @@ Setters take nil / false for "as the game does it"; a hook does nothing until a 
 | `mod.game.defeat` | `ticks()`, `hold()`, `leave()`, `restart()`, `ask(text)` / `answer()` / `cancel()` / `box()` (the game's Yes / No logic; the mod draws it) |
 | `mod.game.rules` | `damage(f)`, `low_health(fn(nth) → false = silent)`, `low()`, `beats([n])` |
 | `mod.game.save` | `slot()`, `info([i])` {empty, ticks, health, money}, `on_write(fn(slot))` before save.dat is written, `write()` (the pause menu's Save; false where it refuses), `reload()` (title only) |
-| `mod.game.text` | `on_bubble(fn(text) → text)`, `button(action 1..7 [, pad])` → the bound key's or pad button's name |
+| `mod.game.text` | `on_bubble(fn(text) → text)`; `button(action 1..7 [, pad])` → the bound key's or pad button's name (`Z`, `Space` / `A LB View L3 LT`); `pad()` true = the player used a pad last; `named(s)`: "Button 3: back" → "X: back"; `bound(name, pad)` → the game's own action on it, or nil; `claim(who, name \| nil)` → true, or false and who has it: ask before acting on a pad button, so that one press never works for two mods (first come, first served) |
 
 ## mod.game.places (core/lua/places.lua) ✅ tests/lua/guide.lua
 Every place with a hidden chest (40: the plains, six of seven stages per ruin plus the hidden seventh, four forest stages), in the world map's order. Reads only.

@@ -79,6 +79,13 @@ static void clip_to_client(int on) {
     ClipCursor(&s);
 }
 
+// The pointer jumps without a hand on it: another screen mode (absolute reports are measured on the screen, our own centring on the window),
+// Alt+Tab, the click that brings the window back, a second or two of loading.  What arrives around that is no motion.
+#define QUIET_TICKS 6
+static int   g_quiet;
+static DWORD g_last_tick;
+static void mouse_settle(void) { g_quiet = QUIET_TICKS; g_abs = g_centred = 0; g_acc_dx = g_acc_dy = 0; }
+
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (overlay_wndproc(h, m, (uintptr_t)w, (intptr_t)l)) return 0;
     switch (m) {
@@ -131,7 +138,9 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SYSCOMMAND:   // Alt alone opens the (empty) window menu and stops the game's loop: Alt is a key here
         if ((w & 0xfff0) == SC_KEYMENU && !l) return 0;
         break;
+    case WM_DISPLAYCHANGE: case WM_SIZE: case WM_SETFOCUS: mouse_settle(); break;
     case WM_ACTIVATE:
+        mouse_settle();
         if (g_keepactive && LOWORD(w) == WA_INACTIVE) w = MAKEWPARAM(WA_ACTIVE, 0);
         if (g_captured && LOWORD(w) == WA_INACTIVE) clip_to_client(0);
         break;
@@ -141,6 +150,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         break;
     case WM_KILLFOCUS:
         memset(g_down, 0, sizeof g_down); g_mbtn = 0;
+        mouse_settle();
         if (g_keepactive) return 0;   // retail never sees it (its focus handling stays "active")
         break;
     }
@@ -152,6 +162,10 @@ static unsigned g_tick;   // input ticks seen (the gamepad poll caches per tick)
 void input_frame_begin(void) {
     g_tick++;
     memcpy(g_pressed, g_acc, sizeof g_pressed); memset(g_acc, 0, sizeof g_acc);
+    DWORD now = GetTickCount();
+    if (g_captured && now - g_last_tick > 250) mouse_settle();
+    g_last_tick = now;
+    if (g_quiet > 0) { g_quiet--; g_acc_dx = g_acc_dy = 0; }
     g_dx = g_acc_dx; g_dy = g_acc_dy; g_wheel = g_acc_wheel; g_acc_dx = g_acc_dy = g_acc_wheel = 0;
     if (g_captured && GetForegroundWindow() == g_hwnd) clip_to_client(1);
 }
@@ -222,8 +236,8 @@ static int l_mouse(lua_State *L) {
 // sampled per display refresh adds it to what mouse() gave this tick)
 static int l_mouse_pending(lua_State *L) {
     lua_newtable(L);
-    lua_pushinteger(L, g_acc_dx); lua_setfield(L, -2, "dx");
-    lua_pushinteger(L, g_acc_dy); lua_setfield(L, -2, "dy");
+    lua_pushinteger(L, g_quiet ? 0 : g_acc_dx); lua_setfield(L, -2, "dx");
+    lua_pushinteger(L, g_quiet ? 0 : g_acc_dy); lua_setfield(L, -2, "dy");
     return 1;
 }
 static int l_capture(lua_State *L) {
@@ -233,7 +247,7 @@ static int l_capture(lua_State *L) {
     RegisterRawInputDevices(&rid, 1, sizeof rid);
     ShowCursor(on ? FALSE : TRUE);
     clip_to_client(on);
-    g_captured = on; g_abs = g_centred = 0;
+    g_captured = on; mouse_settle();
     lua_pushboolean(L, g_captured);
     return 1;
 }
