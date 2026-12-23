@@ -15,12 +15,12 @@ All pieces are built and work together: loader, launcher, five mods ([M] = `../c
 | launcher, release, Windows | done | `launcher/README.md`, `TESTING.md` |
 | all of it together | done 2026-12-23: `tests/suite.py`, `tests/look.py`, `cml replay` | `TESTING.md`, `DESIGN.md` "Mods beside each other" |
 
-Where it is installed: Deck (test build; `mkdir /mnt/ephemeral/chantelise-mod-loader/deck.lock` before use, state in `deck-state.txt` beside it); cutestation `C:\cml-play`, shortcut "Chantelise (modded)".
-Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader's zip by `tools/release.py`; the Deck's Update finds nothing until the mods repo is public.
+Where it is installed (the final 0.1.0): Deck, by its launcher (`mkdir /mnt/ephemeral/chantelise-mod-loader/deck.lock` before use, state in `deck-state.txt` beside it); cutestation `C:\cml-play`, shortcut "Chantelise (modded)".
+Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader's zip by `tools/release.py`; the Deck's Update finds nothing until the mods repo is public. A published mod that changes needs a higher `version`: the launcher never replaces a file of the same one.
 
 ## Open
 1. `tests/lua/interp.lua`'s and `even.lua`'s pace checks need 60 ticks/s: on maximus under load llvmpipe is too slow and they are skipped (`tools/win_run.py`, `TESTING.md`).
-2. Opening movie: its natural end on the Deck; Steam's menu opened over it; under Proton the picture leads the sound by ~0.1 s.
+2. Opening movie on the Deck (natural end and Steam's menu over it: seen on the final build): sound against picture, by ear ~0.1 s apart under Proton; `state().late_ms` is a steady 183 there, 9.5 on Windows, every picture shown. Cause not looked for.
 3. Retry on the Aquan, Zephyran and last bosses; the travelling merchant with Shop Details; Practice Mode's nine-row pause list.
 4. A second monitor on Windows; the launcher at 150 % on Windows itself.
 5. After ~13 places entered by warps alone the game's texture table is full (stock; only test tools get there).

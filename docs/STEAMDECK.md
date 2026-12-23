@@ -136,6 +136,8 @@ tools/deck/deck lua 'return mod.gfx.pace_trace(150)'          # P = shown, the b
 ```
 - `--setup --registry` is remembered in `~/.config/chantelise-mod-loader/launcher.json` (`sources`): put the default back, or the launcher asks the test server for updates.
 - The first load of a map in a process is the honest one; `deck warp 0` from another map hangs its own wait.
+- `gamescopectl screenshot` (`deck shot`) holds the game's picture only, not Steam's menus over it. The panel itself: `ssh root@steamdeck 'ffmpeg -f kmsgrab -i - -vf hwmap=derive_device=vaapi,hwdownload,format=bgr0 -frames:v 1 -y /tmp/x.png'`.
+- With no input for some minutes Steam's screensaver shows old screenshots (they look like a game being played; no game process, `GAMESCOPE_FOCUSED_APP` 769).
 - `deck pad` = an external Xbox pad to Steam: `deck pad stop` when done. The real controls use the other template. After minutes without input its first press was lost twice: look at a `deck shot` before
   a chain of presses. On Steam's chooser, two presses of A store "Don't ask again" (`DefaultLaunchOption` in `localconfig.vdf`): that is the owner's setting.
 - The shortcut shows after Steam restarts (`steam -shutdown` in Game Mode: the session starts it again, and may install a waiting client update).
