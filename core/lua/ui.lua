@@ -44,6 +44,7 @@ local function i32(a) return ffi.cast(PINT, a)[0] end
 local function dev() local d = ffi.cast(PPV, DEV)[0]; return d ~= nil and d or nil end
 local function vt(d, i, T) return ffi.cast(T, ffi.cast(PPPV, d)[0][i]) end
 local function colorop(op) local d = dev(); if d then vt(d, 63, SETTSS)(d, 0, 1, op) end end
+local function filter(f) local d = dev(); if d then local S = vt(d, 63, SETTSS); S(d, 0, 17, f); S(d, 0, 16, f) end end   -- 1 point, 2 linear
 local function settex(t) local d = dev(); if d then vt(d, 61, SETTEX)(d, 0, ffi.cast(PVOID, t)) end end
 local function argb_of(c) return bit.tobit(c or 0xffffffff) % 0x100000000 end
 local function winfont() return band(ffi.cast(PB, 0x9b277b0)[0], 1) ~= 0 end   -- chante.ini fontmode2: a Windows font
@@ -207,12 +208,14 @@ function N.panel(x, y, w, h, argb)
   if i32(WINDOW) == 0 then N.fill(x, y, w, h, bor(band(argb or 0xffffffff, 0xff000000), 0x101840)) return false end
   settex(i32(WINDOW))
   if not anchor_side then assets.anchor('C') end
+  filter(1)                                                  -- as the game: no seams between the nine pieces
   local rec = ffi.cast(PINT, WINDOW)
   for r = 0, 2 do for c = 0, 2 do
     add(rec, c == 0 and x or c == 1 and x + 20 or x + w - 20, r == 0 and y or r == 1 and y + 20 or y + h - 20,
         c == 1 and w - 40 or 20, r == 1 and h - 40 or 20, 20 * c, 20 * r, 20 * c + 20, 20 * r + 20, argb)
   end end
   FLUSH()
+  filter(2)
   if not anchor_side then assets.anchor(nil) end
   return true
 end
