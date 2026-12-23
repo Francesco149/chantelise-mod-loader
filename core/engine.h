@@ -74,6 +74,8 @@
 #define EN_ROTATION_Z   0x4811fau
 #define EN_MULTIPLY     0x4806e0u
 #define EN_PERSPECTIVE  0x481733u     // D3DXMatrixPerspectiveFovRH(out, fovy, aspect, zn, zf); 12 call sites, all 4:3
+#define EN_MODEL_PROJ   0x4043f0u     // model_projection(): its own 4:3 (an immediate) before the call at 0x40442b; runs on loader threads too
+#define EN_MODEL_PROJ_CALL 0x40442bu
 #define EN_ON_SCREEN    0x478c80u     // int __cdecl (x, y, z, out[3]): world → 640 × 480; out[2] int, < 0 = in front
 #define EN_PROJECT      0x478d70u     // … its inner part, one call site: (out[3], in[3], view); reads EN_PROJ
 

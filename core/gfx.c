@@ -209,6 +209,13 @@ void gfx_apply_pending(void) {
     wide_configure();
 }
 
+void gfx_no_exclusive(void) {
+    ml_log("[gfx] the display does not take %dx%d full screen: borderless instead", g_gfx.out_w, g_gfx.out_h);
+    g_want.display = GFX_BORDERLESS; g_want.w = g_want.h = 0; g_want.refresh = 0;
+    resolve((HWND)(uintptr_t)*(volatile uint32_t *)EN_HWND, 1);
+    wide_configure();
+}
+
 int gfx_parse_display(const char *s) { return parse_display(s); }
 int gfx_parse_vsync(const char *s) { return parse_vsync(s); }
 float gfx_parse_aspect(const char *s) { return parse_aspect(s); }

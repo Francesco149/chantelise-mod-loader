@@ -242,6 +242,22 @@ static void post_project(uint32_t *regs, void *user) {
 
 static int g_rules_loaded, g_nsites, g_oksites, g_okp;
 
+// The skinned models' projection is made on the loader thread, where call-site callbacks do not run: its aspect is an immediate, so
+// that is what changes.
+static void model_aspect(float aspect) {
+    static uint8_t *at;
+    if (!at)
+        for (uint8_t *p = (uint8_t *)EN_MODEL_PROJ; p + 4 <= (uint8_t *)EN_MODEL_PROJ_CALL; p++) {
+            uint32_t v; memcpy(&v, p, 4);
+            if (v == 0x3faaaaabu) { at = p; break; }
+        }
+    DWORD old;
+    if (!at || !VirtualProtect(at, 4, PAGE_EXECUTE_READWRITE, &old)) { ml_log("[wide] the models' aspect was not found: they stay 4:3"); return; }
+    memcpy(at, &aspect, 4);
+    VirtualProtect(at, 4, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, 4);
+}
+
 void wide_configure(void) {
     g_on = g_gfx.game_w > g_gfx.view_w;
     g_vw = (float)g_gfx.view_w; g_h = (float)g_gfx.game_h;
@@ -249,6 +265,7 @@ void wide_configure(void) {
     g_sx = g_vw > 0 ? (float)g_gfx.game_w / g_vw : 1.0f;
     if (!g_rules_loaded) { load_rules(); g_rules_loaded = 1; }   // at 4:3 too: the interpolation asks which quads sit on something in the world
     if (!g_on) { g_need_clear = 0; g_covered = 0; }
+    { uint32_t r = 0x3faaaaabu; float a; memcpy(&a, &r, 4); model_aspect(g_on ? (float)g_gfx.game_w / (float)g_gfx.game_h : a); }
     ml_log("[wide] %s: aspect %.4f: view %dx%d in target %dx%d (offset %.1f, stretch %.4f); projection sites %d/%d, "
            "on_screen() 4:3 %s; full-width images %s; hud %d%%; clip2d %d", g_on ? "ON" : "off",
            (double)g_gfx.game_w / g_gfx.game_h, g_gfx.view_w, g_gfx.game_h, g_gfx.game_w, g_gfx.game_h, (double)g_ox,
@@ -278,7 +295,7 @@ void wide_install(void) {
     // the hooks always go in (a no-op while the picture is 4:3), so the aspect can change live (mod.gfx.apply)
     uintptr_t sites[64];
     g_nsites = cs_find_calls(EN_PERSPECTIVE, sites, 64);
-    for (int i = 0; i < g_nsites && i < 64; i++) g_oksites += cs_add_c(sites[i], pre_persp, post_persp, NULL, -10) != 0;
+    for (int i = 0; i < g_nsites && i < 64; i++) g_oksites += sites[i] == EN_MODEL_PROJ_CALL ? 1 : cs_add_c(sites[i], pre_persp, post_persp, NULL, -10) != 0;
     uintptr_t ps = cs_unique_site(EN_PROJECT);
     g_okp = ps && cs_add_c(ps, pre_project, post_project, NULL, -10);
     hooks_entry_c(EN_QUAD_ADD, on_quad_add, NULL);

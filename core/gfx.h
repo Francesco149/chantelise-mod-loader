@@ -73,6 +73,7 @@ void gfx_fix_pp8(void *pp8);
 // widescreen remap; retail's reload then recreates its RTs at the new size.
 typedef struct { int display, w, h, scale, vsync, refresh, set_aspect; float aspect; } GfxReq;
 int   gfx_request(const GfxReq *q);
+void  gfx_no_exclusive(void);               // the display refused the full-screen mode: borderless at the monitor's size instead
 int   gfx_pending(void);
 void  gfx_apply_pending(void);
 int   gfx_parse_display(const char *s);   // GFX_* (GFX_RETAIL for unknown)

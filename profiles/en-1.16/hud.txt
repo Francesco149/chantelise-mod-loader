@@ -68,3 +68,4 @@ backdrop F  bmp/ivent/*_bg*.bmp        -10 -10 650 490
 backdrop F  bmp/ivent/1st_title.bmp    -10 -10 650 490
 crawlbg  F  bmp/op/*.bmp               -10 -10 650 490
 rollbg   F  bmp/end/ending_bg.bmp      -10 -10 650 490
+rollbg   S  bmp/end/kasi_base.tga      -10 400 650 490

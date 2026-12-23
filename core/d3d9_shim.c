@@ -166,6 +166,13 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3D9_CreateDevice(IDirect3D9 *This, UI
     ml_log("[d3d9] CreateDevice out %ux%u windowed=%d interval=0x%x refresh=%u game %dx%d depth %d flags 0x%lx -> 0x%08lx",
            r.BackBufferWidth, r.BackBufferHeight, r.Windowed, r.PresentationInterval, r.FullScreen_RefreshRateInHz,
            g_gfx.game_w, g_gfx.game_h, (int)dfmt, (unsigned long)flags, (unsigned long)hr);
+    if (FAILED(hr) && !r.Windowed) {   // a mode the display does not have (or a remote session): better a borderless window than no game
+        gfx_no_exclusive();
+        build_real_pp(pp, &r, hwnd);
+        real = NULL;
+        hr = IDirect3D9_CreateDevice(w->real, adapter, type, hwnd, flags, &r, &real);
+        ml_log("[d3d9] CreateDevice borderless %ux%u -> 0x%08lx", r.BackBufferWidth, r.BackBufferHeight, (unsigned long)hr);
+    }
     if (FAILED(hr) || !real) { *out = NULL; return hr; }
     WrapDev9 *d = (WrapDev9 *)calloc(1, sizeof *d);
     if (!d) { *out = real; return hr; }
@@ -346,6 +353,7 @@ static int soft_apply(WrapDev9 *d) {
         if (g_gfx.aspect != aspect0) {
             float c[4];
             if (SUCCEEDED(IDirect3DDevice9_GetVertexShaderConstantF(d->real, 2, c, 1)) && c[0] != 0) {
+                ml_log("[d3d9] models' projection x %.4f, aspect %.4f -> %.4f", c[0], aspect0, g_gfx.aspect);
                 c[0] *= aspect0 / g_gfx.aspect;
                 IDirect3DDevice9_SetVertexShaderConstantF((IDirect3DDevice9 *)d, 2, c, 1);   // through the wrapper: recorded
             }
@@ -414,6 +422,11 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Reset(IDirect3DDevice9 *Thi
     D3DPRESENT_PARAMETERS r;
     build_real_pp(pp, &r, d->hwnd);
     HRESULT hr = IDirect3DDevice9_Reset(d->real, &r);
+    if (FAILED(hr) && hr != D3DERR_DEVICELOST && !r.Windowed) {
+        gfx_no_exclusive();
+        build_real_pp(pp, &r, d->hwnd);
+        hr = IDirect3DDevice9_Reset(d->real, &r);
+    }
     ml_log("[d3d9] Reset out %ux%u windowed=%d -> 0x%08lx", r.BackBufferWidth, r.BackBufferHeight, r.Windowed,
            (unsigned long)hr);
     if (SUCCEEDED(hr)) {
