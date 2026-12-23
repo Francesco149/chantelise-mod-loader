@@ -185,7 +185,7 @@ Setters take nil / false for "as the game does it"; a hook does nothing until a 
 
 | name | what |
 |---|---|
-| `mod.store` | per-save mod data, save.dat untouched: `get(key [, default])`, `set(key, v)` (nil / boolean / number / string / tables), `all()`, `clear()`, `active()`, `on_load(fn(reason, slot))` (`load`, `new`, `title`), `info()`. `cml_saves\slot_0..2.txt`, written at retail's `save_commit(slot)`, stamped with a hash of the slot: saved without the loader = ignored (`stale`). Leaving the title for a game is the load; a deleted slot takes its file along. Not tested yet: a round trip through `get` / `set` |
+| `mod.store` | per-save mod data, save.dat untouched: `get(key [, default])`, `set(key, v)` (nil / boolean / number / string / tables), `all()`, `clear()`, `active()`, `on_load(fn(reason, slot))` (`load`, `new`, `title`), `info()`. `cml_saves\slot_0..2.txt`, written at retail's `save_commit(slot)`, stamped with a hash of the slot: saved without the loader = ignored (`stale`). Leaving the title for a game is the load; a deleted slot takes its file along. |
 | `mod.game.map` | `id()`, `kind([id])`, `area([kind])` → key, label; `name([kind])` (the game's own stage name, else the area's), `boss([kind])`, `practice()`, `survival()`, `floor()`, `prologue()`, `cleared()`, `time()`, `free()` (field, nothing over it, no script holds her), `record([kind])` {chest 0 / 2 = taken, cleared, through, best}, `chests()` {index, hidden, state closed / opening / open / hidden, x, y, z}, `hidden_chest()` → state, chest; `objects(kind)` {index, state, hp, x, y, z} |
 | `mod.game.hud` | `project(x, y, z)` → x, y (640 × 480), in front; `up()` (the gauges show), `on_map(x, z)` → x, y, inside; in a drawing pass: `turned(x, y, half, angle, l, t, r, b, argb)` (a piece of pc_gage.tga), `gauge(x, y, full, hp)` |
 | `mod.game.enemies` | `list([all])` (all = also those the HUD's map leaves out), `get(i)`, `target()` {index, kind, hp, max, x, y, z, aim, size, hidden, gauge}, `in_reach(e)`, `landing()` → where she comes down |
@@ -193,7 +193,7 @@ Setters take nil / false for "as the game does it"; a hook does nothing until a 
 | `mod.game.money` | `get()`, `coins(f)`, `auto_pickup(items, coins)` (every tick) |
 | `mod.game.items` | `get(id)` {id, price, amount, type, name, desc}, `count(id)`, `worn(id)` |
 | `mod.game.shop` | `open()`, `tab()`, `selected()`, `bought(id)`, `sold(id)`, `price(id [, more])`, `flat_prices(buy, sell)` (the counts in the save stay true) |
-| `mod.game.defeat` | `ticks()`, `hold()`, `leave()`, `restart()`, `ask(text)` / `answer()` / `box()` (the game's Yes / No logic; the mod draws it) |
+| `mod.game.defeat` | `ticks()`, `hold()`, `leave()`, `restart()`, `ask(text)` / `answer()` / `cancel()` / `box()` (the game's Yes / No logic; the mod draws it) |
 | `mod.game.rules` | `damage(f)`, `low_health(fn(nth) → false = silent)`, `low()`, `beats([n])` |
 | `mod.game.save` | `slot()`, `info([i])` {empty, ticks, health, money}, `on_write(fn(slot))` before save.dat is written, `write()` (the pause menu's Save; false where it refuses), `reload()` (title only) |
 | `mod.game.text` | `on_bubble(fn(text) → text)`, `button(action 1..7 [, pad])` → the bound key's or pad button's name |

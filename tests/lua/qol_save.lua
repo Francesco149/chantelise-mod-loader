@@ -49,11 +49,14 @@ local co = coroutine.create(function()
   check('half the harm', hp == 50, 52 - hp)
   wait(settled, 300); frames(90)
 
+  qol.store.set('test', { a = 7, b = 'x' })
   -- autosave on reaching the town; the version before it is kept
   check('no save so far', fs.read(SAVE) == first)
   go(0); wait(function() return fs.read(SAVE) ~= first end, 200)
   local second = fs.read(SAVE)
   check('autosave in the town', second ~= first and #second == 0xc820)
+  local kept_store = fs.read(fs.join(fs.game_dir, 'cml_saves', 'slot_0.txt'))
+  check('store: written with the save', kept_store ~= nil)
   local v = versions()
   check('one version kept', #v == 1 and fs.read(fs.join(BDIR, v[1], 'save.dat')) == first, #v)
 
@@ -63,6 +66,12 @@ local co = coroutine.create(function()
   check('the title', wait(function() return G.scene.id() == 0 and not G.scene.loading() end, 900)); frames(60)
   if qol then check('restored', qol.restore(v[1]) and fs.read(SAVE) == first and #versions() == 2, #versions()) end
   check('the slot in memory is the old one', G.save.info(0).money == n, G.save.info(0).money)
+  -- mod.store: the old save has no mod data, the autosaved one has
+  check('store: empty at the title', qol.store.get('test') == nil)
+  fs.write(fs.join(fs.game_dir, 'cml_saves', 'slot_0.txt'), kept_store); fs.write(SAVE, second); G.save.reload()
+  check('the autosave opens', start())
+  local t = qol.store.get('test')
+  check('store: what was set is back', type(t) == 'table' and t.a == 7 and t.b == 'x' and qol.store.info().stale == false)
   TEST.done = true
 end)
 mod.on_tick(function()

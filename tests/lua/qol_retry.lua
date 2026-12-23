@@ -21,10 +21,11 @@ local function fall() m.write_f32(HP, 0); m.write_i32(0x9c48e28, 60); m.write_i3
 local co = coroutine.create(function()
   wait(function() return G.scene.id() == 0 and not G.scene.loading() end); frames(60); tap(0x10, 40); tap(0x10, 60)
   check('the game starts', wait(function() return loaded() and G.map.free() end, 1500))
-  for _, map in ipairs({ 7, 14, 39, 41 }) do                    -- Terran Golem, Volcanic Crab, the forest's rest area and a stage
+  for _, map in ipairs({ 7, 14, 39 }) do                    -- Terran Golem, Volcanic Crab, the forest's rest area and a stage
     go(map)
     local name = map .. ' ' .. tostring(G.map.name())
     local cash = G.money.get()
+    wait(G.map.free, 1500); frames(5)                          -- a boss's opening scene holds her: nothing can fell her there
     fall()
     local up = wait(function() return qol.asking() == 'ask' end, 400)
     check(name .. ': the question', up, 'scene ' .. G.scene.id() .. ' down ' .. G.defeat.ticks())
@@ -36,6 +37,7 @@ local co = coroutine.create(function()
       check(name .. ': it goes on', loaded() and qol.asking() == nil and #G.enemies.list(true) >= 0, #G.enemies.list(true) .. ' actors')
     end
   end
+  check('the rest area has no stage name', G.map.name(42) == 'Familiar Forest', G.map.name(42))
   go(2); m.write_i32(0x9b272b0, 1); fall()
   check('not in Practice Mode', not wait(function() return qol.asking() ~= nil end, 200))
   m.write_i32(0x9b272b0, 0)

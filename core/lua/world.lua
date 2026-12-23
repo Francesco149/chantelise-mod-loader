@@ -54,7 +54,7 @@ function B.map(mem)
       names = {}
       for a = 0x52d538, 0x52db20, 4 do
         local p = mem.read_u32(a)
-        if p >= 0x52dbf8 and p < 0x52de90 and p ~= 0x52dc2c then
+        if p >= 0x52dbf8 and p < 0x52de6c and p ~= 0x52dc2c then   -- not "Record", not the three tutorials
           local k = r(a + 4)
           if k > 1 and k < 48 and not names[k] then names[k] = mem.read_cstr(p) end
         end
@@ -381,6 +381,7 @@ function B.defeat(mem, _, hook, log)
     local a = ffi.cast(V_I, 0x479930)(1)
     if a == 1 then return true elseif a == 2 then return false elseif a == 0 then return 'closed' end
   end
+  function M.cancel() if r(0x9e8bb68) > 0 then mem.write_i32(0x9e88ddc, 1) end end   -- shuts it without an answer
   function M.box() return { open = math.min(1, r(0x9e8bb68) / 8), no = r(0x9e88de4) ~= 0 } end
   return M
 end
