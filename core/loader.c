@@ -36,6 +36,7 @@
 #include "wide.h"
 #include "d3d9_shim.h"
 #include "bgmloop.h"
+#include "movie.h"
 #include "setup.h"
 #include "bootui.h"
 #include "bootguard.h"
@@ -278,6 +279,7 @@ static void bring_up(void) {
     if (known) ls_bringup();              // lockstep=1: deterministic run (clock / threads / time / movie)
     bootui_mark("symbols verified");
     if (known) bgmloop_bringup();         // wine / Proton: BGM loops without a track-length gap (core/bgmloop.c)
+    if (known) movie_bringup();           // the opening movie through our device, any button skips it (core/movie.c)
     bootui_mark("music fix ready");       // (opens a DirectSound device: seconds when the audio server is slow to answer)
     if (known && exec_bringup()) {
         input_bringup();
