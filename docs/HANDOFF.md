@@ -1,0 +1,30 @@
+# HANDOFF — state and plan
+
+## State (2026-12-23)
+- Forked, bound to Chantelise 1.16, builds; under wine the title, town and field run on `backend=d3d9` with `aspect=fill` (3D Hor+ right, 2D centred: no
+  HUD table yet), lockstep replays chantelise-foss's scenarios.
+- Lua side: only `mod.game.scene`; `ui.lua`, `store.lua`, `world.lua` are stubs.
+- Deck: the game is installed (same exe), never started there before 2026-12-23.
+
+## Pieces (one agent each; owner of files)
+| piece | what | files it owns |
+|---|---|---|
+| **G** graphics | HUD table + full-screen pictures in widescreen, high refresh (interpolation incl. the skinned models' palettes), vs.1.1 shaders without d3dx9_43.dll, pacing, device reset, `cml det` masks | `core/*.c/h/cpp` (graphics, lockstep), `profiles/`, `tests/lockstep`, `tests/lua/{gfx,wide,interp}*` |
+| **U** UI | `mod.ui.native`: mod pages in the title's and the pause menu's Options, title line, toasts, `on_draw`, `mod.config` pages; mod `display` | `core/lua/ui.lua`, `core/lua/config.lua`, `core/label.c`, `tests/lua/ui*`, `tests/mods/ui_demo`; [M] `mods/display` |
+| **C** camera | `mod.game.camera`, `mod.game.heroine`, input (mouse, right stick, raw); mod `modern-camera` | `core/lua/game.lua`, `core/input.c/h`, `tests/lua/camera*`; [M] `mods/modern-camera` |
+| **W** wardrobe | recolour Elise and Chante by region; mod `wardrobe` | `core/recolor.c/h`, `core/imgfile.c`; [M] `mods/wardrobe`, `tools/wardrobe` |
+| **Q** quality of life | after the community research: `core/lua/world.lua`, `core/lua/store.lua`; mods `qol`, `treasure-guide` | those |
+| **D** Deck | baseline, pads, Proton fixes, performance | `tools/deck`, `docs/STEAMDECK*.md`, `core/bgmloop.c`, `core/pace.c` |
+| **L** launcher | port of the launcher | `launcher/`, `steamdeck/`, `loader.toml`, `tools/release.py` |
+
+## How a piece is worked
+- Own worktree: `git worktree add /mnt/ephemeral/chantelise-mod-loader/wt/NAME -b NAME master`; build there (first build compiles LuaJIT, 1 min). Run names start with
+  your piece's letter; at most 2 runs at once, stop yours. Mods repo: `../chantelise-mods` on master, commit only your own paths (`git commit -- PATHS`).
+- `mod.game.*` builders are registered in `core/chant_bindings.c`; every API has a row in `docs/MOD-FORMAT.md` (section per piece), a test in `tests/lua/`.
+- The Recettear counterpart (`../recettear-mod-loader`, `../recettear-mods`) is the model and the API to keep where it makes sense.
+- Done = committed on your branch, rebased on `master`, `make` + your tests pass again, fast-forward merged into `master` (`git -C /opt/src/chantelise-mod-loader merge
+  --ff-only NAME`; the main checkout stays on master, others may have moved it: rebase again), worktree removed.
+- Time and machine: other agents share it. No tool call or idle wait over ~4 min; long jobs detached (`/opt/src/work/tools/job run -- …`, `job wait ID`).
+
+## Human queue
+(nothing yet)
