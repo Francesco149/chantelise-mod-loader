@@ -35,7 +35,7 @@ Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader
 ## Publishing (the owner's word given 2026-12-23, with the tutorial's slimes and the camera tip in it)
 1. `gh repo create` both repos (public), push master; Settings > Pages > Source: GitHub Actions (`.github/workflows/pages.yml` publishes `site/`).
 2. [M] tags `<id>-0.1.0` for the five mods on the released commit, pushed; `tools/registry/registry.py`, then `--check`.
-3. Release `v0.1.0` here with the files of `build/dist` (two zips, `ChanteliseModLauncher`, `LICENSES.zip`); `tools/release.py --registry`; commit and push [M] `registry.json`.
+3. Release `v0.1.0` here with the files of `build/dist` (the zip with the version in its name, `ChanteliseModLauncher`, `LICENSES.txt`); `tools/release.py --registry`; commit and push [M] `registry.json`.
 4. Check as a player: the site, a fresh download on Windows and on the Deck (its launcher then shows "1/1 sources").
 Later changes: a mod or the loader is replaced on a player's machine only by a higher version.
 

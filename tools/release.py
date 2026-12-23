@@ -208,7 +208,12 @@ def main():
     print(f"{lin}: {os.path.getsize(lin) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(lin, 'rb').read()).hexdigest()}")
 
     # the one-file launcher has no room for them: the notices go beside it on the release page
-    notices = shutil.make_archive(os.path.join(ROOT, "build", "dist", "LICENSES"), "zip", out, "LICENSES")
+    # (a text, no zip: steamdeck/install.py takes the release's first zip for the loader)
+    notices = os.path.join(ROOT, "build", "dist", "LICENSES.txt")
+    ld = os.path.join(out, "LICENSES")
+    with open(notices, "w", encoding="utf-8", newline="\r\n") as f:
+        for n in sorted(os.listdir(ld)):
+            f.write(f"{'=' * 100}\n{n}\n{'=' * 100}\n\n{open(os.path.join(ld, n), encoding='utf-8', errors='replace').read().rstrip()}\n\n\n")
     print(f"release: gh release create v{ver} <the zips> {lin} {notices}, then tools/release.py --registry")
 
 if __name__ == "__main__":
