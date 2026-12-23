@@ -417,6 +417,7 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Present(IDirect3DDevice9 *T
     if (interp_device_lost()) return D3DERR_DEVICELOST;   // a replay's Present saw the loss first
     if (interp_game_present()) return D3D_OK;             // frame k recorded: replays present it (core/interp.h)
     if (pace_skip_present()) return D3D_OK;               // capped below 60: this tick isn't shown (core/pace.h)
+    interp_show(pace_moment());                           // … and the picture shown is the one of its own moment (core/interp.h)
     LARGE_INTEGER f, c0, c1;
     QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c0);
     HRESULT hr = present_out(d, wnd, dirty);

@@ -15,6 +15,7 @@
 #include "wide.h"
 #include "d3d9_shim.h"
 #include "lockstep.h"
+#include "pace.h"
 #include "callsite.h"
 #include "executor.h"
 #include "loader_internal.h"
@@ -42,7 +43,7 @@ static const char *method_name(int m) {
     return m >= 0 && m < (int)(sizeof N / sizeof N[0]) && N[m] ? N[m] : "?";
 }
 
-volatile int g_irec_on;
+volatile int g_irec_on, g_irec_held;
 
 // ── settings ──
 static int   g_fps;          // 0 = retail (60); > 60 = interpolate to this rate; -1 = auto (monitor)
@@ -54,6 +55,23 @@ static int g_offscreen = 0;    // interp_offscreen=1: replays also redraw off-sc
 static double g_margin = 4.0;   // interp_margin (ms): extra delay so the shown moment stays inside a recorded pair     // interp_sync: sample α at the vblank the frame is shown on (present cadence), not at submit
 static IDirect3DDevice9 *g_real;
 static int   g_lost;
+
+// ── even motion below 60 Hz (interp.h) ──
+static int   g_even = 1;     // cfg even
+static int   g_even_on;      // in effect: a cap is on (pace.c), nothing else shows the pictures
+static int   g_hold;         // this frame's draws are kept back
+static int   g_live;         // … until it turned out to need the real thing (go_live)
+static int   g_cleared;      // the picture was cleared in this frame
+static int   g_heldn;        // draws kept back in this frame
+static int   g_warm;         // frames recorded since the start: the shadow has to know the states a frame begins with
+static uint32_t g_fno, g_tgt_no;   // frames so far; the one the game target holds as the game drew it (0 = a picture in between)
+static double g_lag;         // ms: shown moment = the refresh - g_lag
+static int   g_sim;          // interp_sim=HZ: the pictures of such a display under lockstep, written to files
+static char  g_sim_shots[120];   // interp_sim_shots=FROM:COUNT,…: the ticks whose shown picture is written to sim_<tick>.bmp
+static int   g_was_cut;
+static double g_sim_moment, g_sim_target;
+static void  go_live(void);
+static int   hold_cmd(int m, const IrecArg *A);
 
 // ── commands ──
 // [Cmd][u32 arg[n]][u8 kind[n], padded to 4][blobs, each padded to 4]; a blob arg = its offset from the Cmd (0 = NULL)
@@ -100,6 +118,8 @@ typedef struct {
     double t_ms, tick_ms; // nominal tick time (retail's clock) + tick length
     float cam_v[16];      // retail's view EN_VIEW when the frame ended (draws with this VIEW = the camera's)
     int notes, conflict, ok;
+    int held;             // its draws are not in the target (even motion)
+    uint32_t no;          // g_fno
     int offscreen;        // draws / clears into a target that isn't the game's picture: shown as drawn, never replayed
 } Frame;
 #define NFR 4
@@ -117,7 +137,7 @@ static uint32_t g_tex0, g_vb0, g_vb0_off, g_vb0_stride, g_ib, g_fvf, g_rt0, g_de
 
 // stats
 static struct {
-    uint64_t offscreen_frames, reshaped, frames, replays, presents, draws, up_bytes, matched, lerped, snapped, conflicts, real_presents;
+    uint64_t shown, shown_exact, golive, offscreen_frames, reshaped, frames, replays, presents, draws, up_bytes, matched, lerped, snapped, conflicts, real_presents;
     uint32_t notes[M_NMETHODS];
     double ms_replay, last_alpha;
     uint32_t last_draws, last_matched, last_lerped, last_cmds, last_bytes;
@@ -179,7 +199,7 @@ static void frame_ref(Frame *f, int slot, void *p) {
 static void frame_clear(Frame *f) {
     for (int i = 0; i < f->nref; i++) IUnknown_Release((IUnknown *)f->refs[i]);
     f->nref = 0; f->cmds.n = 0; f->pre.n = 0; f->nd = 0; f->nx = 0; f->nvc = 0;
-    f->notes = f->conflict = f->ok = f->offscreen = 0; f->t_ms = f->tick_ms = 0;
+    f->notes = f->conflict = f->ok = f->offscreen = f->held = 0; f->no = 0; f->t_ms = f->tick_ms = 0;
 }
 
 // ── shadow: the device's current value per state key ──
@@ -273,6 +293,7 @@ unsigned irec_vcount(unsigned pt, unsigned n) {
 }
 
 void irec_note(int m) {
+    if (g_hold && !g_live && GetCurrentThreadId() == exec_main_tid()) go_live();   // read-backs, state blocks
     if (m >= 0 && m < M_NMETHODS) S.notes[m]++;
     g_fr[g_rec].notes++;
 }
@@ -390,6 +411,7 @@ void irec_call(int m, int n, const IrecArg *A) {
     if (GetCurrentThreadId() != exec_main_tid()) {   // only the engine thread records; anything else = frame not replayable
         g_fr[g_rec].conflict = 1; S.conflicts++; return;
     }
+    g_irec_held = g_hold && !g_live && hold_cmd(m, A);
     Frame *f = &g_fr[g_rec];
     uint32_t len = (uint32_t)sizeof(Cmd) + 4u * (uint32_t)n + PAD4((uint32_t)n);
     for (int i = 0; i < n; i++) if (A[i].kind == IR_BLOB) len += PAD4(A[i].size);
@@ -456,6 +478,8 @@ void cml_res_lock(void *res9, int is_surface) {
     if (!mk && key != res9) mk = rmap_get(res9);
     LeaveCriticalSection(&g_rcs);
     if (!mk) return;
+    // drawn from in this frame, and the draws not made yet: make them before the resource changes
+    if (g_hold && !g_live && (mk & (1 << g_rec)) && GetCurrentThreadId() == exec_main_tid()) go_live();
     S.conflicts++;
     for (int s = 0; s < NFR; s++) if (mk & (1 << s)) g_fr[s].conflict = 1;
 }
@@ -775,13 +799,15 @@ static void pass_cmd(Pass *ps, const Cmd *c) {      // before the command is iss
 }
 // Replay frame `ci` (its draws matched to its predecessor `pi`) at α; `u` = the late view's moment (α on the newest
 // pair k-1 → k, α − 1 on k-2 → k-1).  Ends with the device back in the newest state (+ what the game set since).
+// pi = -1: the frame as the game drew it, nothing blended, whatever it is; ci may be the frame being recorded.
 static int replay_pair(int ci, int pi, float alpha, float u) {
-    if (!g_real || ci < 0 || pi < 0) return 0;
-    Frame *c = &g_fr[ci], *p = &g_fr[pi];
-    if (!c->ok || (c->offscreen && !g_offscreen)) return 0;
+    const int exact = pi < 0;
+    if (!g_real || ci < 0) return 0;
+    Frame *c = &g_fr[ci], *p = exact ? c : &g_fr[pi];
+    if (!exact && (!c->ok || (c->offscreen && !g_offscreen))) return 0;
     double t0 = qpc_ms();
     float late_v[16];
-    int late = late_view(u, late_v);
+    int late = !exact && late_view(u, late_v);
     if (late) g_late_used++;
     Xf dev;
     sh_matrix(D3DTS_WORLD, dev.w); sh_matrix(D3DTS_VIEW, dev.v); sh_matrix(D3DTS_PROJECTION, dev.p);
@@ -790,7 +816,8 @@ static int replay_pair(int ci, int pi, float alpha, float u) {
     // The camera at alpha, for every draw made with it, matched or not: new effects, water (another picture each time) and what
     // jumped would else be shown from frame k's place over a ground shown from between.
     float cam[16];
-    const int cam_ok = !view_cut(p->cam_v, c->cam_v);
+    const int cam_ok = !exact && !view_cut(p->cam_v, c->cam_v);
+    if (!exact && !cam_ok) g_was_cut = 1;
     if (late) memcpy(cam, late_v, 64);
     else if (cam_ok) lerp_view(p->cam_v, c->cam_v, alpha, cam);
     // the device state frame k began from
@@ -820,7 +847,7 @@ static int replay_pair(int ci, int pi, float alpha, float u) {
         }
         if (cmd->m >= M_DrawPrimitive && cmd->m <= M_DrawIndexedPrimitiveUP && di < c->nd) {
             const Draw *d = &c->d[di++];
-            const Draw *q = d->match >= 0 ? &p->d[d->match] : NULL;
+            const Draw *q = !exact && d->match >= 0 ? &p->d[d->match] : NULL;
             Xf want;
             if (q && (d->lerp & 1)) {
                 const Xf *xa = &p->x[q->xf], *xb = &c->x[d->xf];
@@ -855,6 +882,7 @@ static int replay_pair(int ci, int pi, float alpha, float u) {
     }
     // back to the device state the game left: the newest frame's end (= the recording's start) + what it set since
     const Frame *r = &g_fr[g_rec];
+    if (ci == g_rec) goto there;
     for (uint32_t o = 0; o < r->pre.n;) {
         const Cmd *cmd = (const Cmd *)(r->pre.p + o);
         o += cmd->len;
@@ -871,13 +899,41 @@ static int replay_pair(int ci, int pi, float alpha, float u) {
         if (!is_xf_key(key) && !is_vc_key(key)) issue(cmd, NULL, -1);
         sh_set(cmd, key);
     }
+there:;
     Xf truth;
     sh_matrix(D3DTS_WORLD, truth.w); sh_matrix(D3DTS_VIEW, truth.v); sh_matrix(D3DTS_PROJECTION, truth.p);
     put_xf(&dev, &truth);
     put_vc(dev_vc, g_vc);
+    g_tgt_no = exact ? c->no : 0;
     S.replays++;
     S.ms_replay += qpc_ms() - t0;
     S.last_alpha = alpha;
+    return 1;
+}
+
+// ── even motion: draws kept back ──
+// A tick's draws are recorded and not made; most ticks' pictures are never drawn at all, and the one shown is a replay at its own
+// moment.  State calls go to the device as ever (the game and d3d8to9 ask it for them).  What reads the picture, or adds to what
+// the last tick left in it, needs the real thing: from there on the frame is drawn as the game draws it, after the draws before it.
+static void go_live(void) {
+    g_live = 1;                                     // first: nothing below comes back here
+    S.golive++;
+    if (g_cur >= 0 && g_fr[g_cur].held && g_fr[g_cur].no != g_tgt_no) replay_pair(g_cur, -1, 1, 1);
+    if (g_heldn) replay_pair(g_rec, -1, 1, 1);
+}
+// before the call is recorded: 1 = keep it from the device
+static int hold_cmd(int m, const IrecArg *A) {
+    const int draw = m >= M_DrawPrimitive && m <= M_DrawIndexedPrimitiveUP;
+    if (m == M_StretchRect || m == M_ColorFill || m == M_UpdateSurface || m == M_UpdateTexture) { go_live(); return 0; }
+    if (!draw && m != M_Clear) return 0;
+    if (g_rt0 && g_rt0 != (uint32_t)(uintptr_t)shim9_game_target()) {
+        D3DSURFACE_DESC sd;                         // the magic circle's little target is drawn at once (replays leave it alone)
+        if (SUCCEEDED(IDirect3DSurface9_GetDesc((IDirect3DSurface9 *)(uintptr_t)g_rt0, &sd)) && sd.Width <= 128 && sd.Height <= 128) return 0;
+        go_live(); return 0;
+    }
+    if (m == M_Clear) { if (A[2].v & 1 /* D3DCLEAR_TARGET */) g_cleared = 1; }
+    else if (!g_cleared) { go_live(); return 0; }   // laid over what the last frame left
+    g_heldn++;
     return 1;
 }
 static int replay(float alpha) { return replay_pair(g_cur, g_prev, alpha, alpha); }
@@ -897,6 +953,15 @@ static int    g_vb_ok;
 // fps auto on a ≤ 60 Hz display = retail (interpolating would only add a tick of latency)
 int interp_active(void) { return g_real && g_fps != 0 && g_hz > 61 && !ls_active(); }
 
+static int even_wanted(void) {
+    return g_even && g_real && !interp_active() && (g_sim ? ls_active() : !ls_active() && pace_capped() > 0);
+}
+static int loading(void) { return EN_U32(EN_LOADING) || EN_U32(EN_LOADING2); }
+static void hold_next(void) {                       // the frame that begins now
+    g_hold = g_even_on && g_irec_on && g_warm >= 4 && !loading();
+    g_live = !g_hold; g_cleared = g_heldn = 0; g_irec_held = 0;
+}
+
 static double target_hz(void) {
     if (g_fps > 0) return g_fps;
     if (g_gfx.display == GFX_EXCLUSIVE && g_gfx.refresh > 0) return g_gfx.refresh;
@@ -910,15 +975,35 @@ static double target_hz(void) {
     return 60;
 }
 
+// Recording begins in the middle of the game: what the shadow must know and the game may not set again soon is asked of the device.
+static void seed(void) {
+    struct { Cmd c; uint32_t a[2]; uint8_t k[4]; float m[16]; } x;
+    static const uint32_t ST[3] = { D3DTS_WORLD, D3DTS_VIEW, D3DTS_PROJECTION };
+    float *const mirror[3] = { g_xf.w, g_xf.v, g_xf.p };
+    sh_reset();
+    for (int i = 0; i < 3; i++) {
+        memset(&x, 0, sizeof x);
+        if (FAILED(IDirect3DDevice9_GetTransform(g_real, ST[i], (D3DMATRIX *)x.m))) memcpy(x.m, IDENT, 64);
+        x.c.m = M_SetTransform; x.c.n = 2; x.c.len = sizeof x;
+        x.a[0] = ST[i]; x.a[1] = (uint32_t)((uint8_t *)x.m - (uint8_t *)&x); x.k[1] = IR_BLOB;
+        sh_set(&x.c, state_key(&x.c));
+        memcpy(mirror[i], x.m, 64);
+    }
+    if (FAILED(IDirect3DDevice9_GetVertexShaderConstantF(g_real, 0, g_vc, NVC))) memset(g_vc, 0, sizeof g_vc);
+}
+
 static void update_on(void) {
-    int on = g_real && (g_census || g_fps != 0);
+    int on = g_real && (g_census || g_fps != 0 || g_even_on);
     if (on && !g_irec_on) {   // start clean: the shadow has to see every state from here on
         for (int s = 0; s < NFR; s++) frame_clear(&g_fr[s]);
         g_rec = 0; g_cur = g_prev = g_old = -1;
         g_xf_dirty = g_vc_dirty = 1; g_vs = 0;
         g_tex0 = g_vb0 = g_vb0_off = g_vb0_stride = g_ib = g_fvf = g_rt0 = g_decl = 0;
+        g_warm = g_hold = g_heldn = 0; g_live = 1; g_tgt_no = 0;
+        if (g_even_on) { seed(); frame_snapshot_pre(&g_fr[g_rec], g_rec); }
     }
     if (!on && g_irec_on) {
+        g_hold = 0; g_live = 1; g_irec_held = 0;
         for (int s = 0; s < NFR; s++) frame_clear(&g_fr[s]);
         g_cur = g_prev = g_old = -1;
         if (g_rcs_ok) { EnterCriticalSection(&g_rcs); rmap_rebuild(); LeaveCriticalSection(&g_rcs); }
@@ -938,6 +1023,9 @@ void interp_bringup(void) {
     g_twod = config_get_bool("interp_2d", 0);
     g_sync = config_get_bool("interp_sync", 1);
     g_offscreen = config_get_bool("interp_offscreen", 0);
+    g_even = config_get_bool("even", 1);
+    g_sim = config_get_int("interp_sim", 0);
+    _snprintf(g_sim_shots, sizeof g_sim_shots - 1, "%s", config_get_str("interp_sim_shots", ""));
     const char *mg = config_get_str("interp_margin", "");
     if (mg[0]) g_margin = atof(mg);
     if (!g_rcs_ok) { InitializeCriticalSection(&g_rcs); g_rcs_ok = 1; }
@@ -958,6 +1046,7 @@ void interp_device(void *real9) {
 void interp_drop(void) {
     for (int s = 0; s < NFR; s++) frame_clear(&g_fr[s]);
     g_cur = g_prev = g_old = -1; g_rec = 0;
+    g_warm = g_hold = g_heldn = 0; g_live = 1; g_irec_held = 0; g_tgt_no = 0;
     if (g_rcs_ok) { EnterCriticalSection(&g_rcs); rmap_rebuild(); LeaveCriticalSection(&g_rcs); }
     sh_reset();               // Reset: every device state is back at its default
     g_xf_dirty = g_vc_dirty = 1; g_vs = 0;
@@ -972,6 +1061,7 @@ void interp_soft_drop(void) {
     for (int s = 0; s < NFR; s++) frame_clear(&g_fr[s]);
     g_cur = g_prev = g_old = -1; g_rec = 0;
     if (g_rcs_ok) { EnterCriticalSection(&g_rcs); rmap_rebuild(); LeaveCriticalSection(&g_rcs); }
+    g_warm = g_hold = g_heldn = 0; g_live = 1; g_irec_held = 0; g_tgt_no = 0;
     for (int i = 0; i < SMAP; i++) {               // targets and viewport went with the old surfaces
         uint32_t m = (g_sh[i].key >> 20) - 1;
         if (g_sh[i].key && (m == M_SetRenderTarget || m == M_SetDepthStencilSurface || m == M_SetViewport)) g_sh[i].len = 0;
@@ -987,14 +1077,19 @@ int  interp_device_lost(void) { return g_lost; }
 
 // render pre: this tick's nominal time on retail's clock (0x73de61c = the tick's now, 0x73de624 = leftover thirds)
 // and its length (frame table 0x5cbc58[speed 0x438ccd8], thirds of a ms)
+static double g_tick_t, g_tick_len = 50.0 / 3;     // the tick being drawn (also when nothing is recorded: the trace)
 void interp_tick_mark(void) {
-    if (!g_irec_on) return;
     Frame *f = &g_fr[g_rec];
     uint32_t now = EN_U32(EN_PACE_PREV), left = EN_U32(EN_PACE_LEFT);
     uint32_t speed = EN_U32(EN_PACE_MODE);
     uint32_t thr = speed < EN_NPACE ? EN_U32(EN_PACE_PERIOD + 4 * speed) : 50;
-    f->t_ms = (double)now - (double)left / 3.0;
-    f->tick_ms = (double)thr / 3.0;
+    double base = now;                               // retail's clock is 32 bits: after 49 days of uptime QPC's is past it
+    if (!ls_active()) { double q = floor(qpc_ms()); base = q - (double)(uint32_t)((uint32_t)(unsigned long long)q - now); }
+    g_tick_t = base - (double)left / 3.0;
+    g_tick_len = (double)thr / 3.0;
+    if (g_sim) { g_tick_t = ls_frame() * 50.0 / 3; g_tick_len = 50.0 / 3; }
+    if (!g_irec_on) return;
+    f->t_ms = g_tick_t; f->tick_ms = g_tick_len;
     g_late_tick[g_nlate++ % TRACE_N] = (float)(qpc_ms() - f->t_ms);
 }
 
@@ -1012,13 +1107,42 @@ static void log_stats(void) {
            S.draws ? 100.0 * (double)S.lerped / (double)S.draws : 0.0, S.last_cmds, S.last_bytes,
            (unsigned long long)S.conflicts, S.replays ? S.ms_replay / (double)S.replays : 0.0,
            (unsigned long long)S.real_presents, nn ? " | notes" : "", notes);
+    if (g_even_on)
+        ml_log("[interp] even motion: %llu shown, %llu of them as drawn; %llu frames drawn as they came; delay %.1f ms", (unsigned long long)S.shown,
+               (unsigned long long)S.shown_exact, (unsigned long long)S.golive, g_lag);
     g_stat_t0 = t;
 }
 
+// interp_sim: pace.c's choice of the ticks that are shown, on a virtual clock (a Present 2.5 ms into its tick)
+static int sim_skip(void) {
+    const double P = 1000.0 / g_sim, now = g_tick_t + 2.5, nv = ceil((now + 0.5) / P) * P;
+    if (nv <= g_sim_target + 1.0 || now + g_tick_len < nv - 1.0) return 1;
+    g_sim_target = g_sim_moment = nv;
+    return 0;
+}
+
 // The game's Present (frame k complete): rotate rec → cur → prev, match, decide who presents.
+static int frame_done(void);
 int interp_game_present(void) {
-    if (!g_irec_on) return 0;
+    const int want = even_wanted();
+    if (want && !g_even_on) { g_even_on = 1; g_lag = 0; }
+    const int r = g_irec_on ? frame_done() : 0;
+    if (g_even_on && !g_irec_on) update_on();           // from the next frame on
+    if (g_even_on && !want) {                           // the display is fast again, or fps= took over
+        if (g_cur >= 0 && g_fr[g_cur].held && g_fr[g_cur].no != g_tgt_no) replay_pair(g_cur, -1, 1, 1);
+        g_even_on = 0; update_on();
+    }
+    if (g_irec_on) hold_next();
+    if (r) return r;
+    if (g_sim && ls_active()) return sim_skip();
+    return 0;
+}
+static int frame_done(void) {
     Frame *f = &g_fr[g_rec];
+    f->no = ++g_fno;
+    f->held = g_hold && !g_live && g_heldn;
+    if (!f->held) g_tgt_no = f->no;
+    g_warm++;
     f->ok = !f->conflict && f->nd > 0;
     f->offscreen = frame_offscreen(f);
     if (f->offscreen) S.offscreen_frames++;
@@ -1039,6 +1163,69 @@ int interp_game_present(void) {
         g_done_at_1 = 1; S.real_presents++; return 0;
     }
     return 1;
+}
+
+static int sim_wants(int f) {
+    for (const char *p = g_sim_shots; g_sim && p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : NULL) {
+        int a = 0, n = 0;
+        if (sscanf(p, "%d:%d", &a, &n) == 2 && f >= a && f < a + n) return 1;
+    }
+    return 0;
+}
+// Below 60 Hz: pace.c lets this tick's Present through, for the refresh at `moment` (0 = at once).  The picture of the moment
+// `moment - g_lag` goes into the target.  The refresh comes 0.5 ms to a tick and a bit after the newest tick is drawn; g_lag is
+// just over the longest of that, so the moment is always a recorded one, never ahead: a constant delay, equal steps.
+void interp_show(double moment) {
+    if (interp_active()) return;
+    uint32_t ti = g_ntrace % TRACE_N;
+    double st = g_tick_t, age = 0;
+    float alpha = 1;
+    if (g_sim && ls_active()) moment = g_sim_moment;
+    const int pic = sim_wants((int)ls_frame());
+    g_was_cut = 0;
+    if (pic) {
+        char path[MAX_PATH + 32];
+        _snprintf(path, sizeof path, "%ssim_%06u.bmp", g_gamedir, ls_frame());
+        if (strlen(path) < MAX_PATH) shim9_queue_shot(path, 0);
+    }
+    if (g_even_on && g_irec_on && g_cur >= 0) {
+        const Frame *c = &g_fr[g_cur], *p = g_prev >= 0 ? &g_fr[g_prev] : NULL, *o = g_old >= 0 ? &g_fr[g_old] : NULL;
+        int ci = g_cur, pi = g_prev;
+        S.shown++;
+        if (!c->ok || c->offscreen || c->tick_ms <= 0 || !p || !p->nd || p->t_ms <= 0) pi = -1;
+        else {
+            if (moment > 0) {
+                age = moment - c->t_ms;
+                if (g_lag <= 0) g_lag = c->tick_ms + g_margin;
+                if (age > g_lag) g_lag += age - g_lag < 0.15 ? age - g_lag : 0.15; else g_lag -= 0.005;
+                if (g_lag > 2 * c->tick_ms) g_lag = 2 * c->tick_ms;
+                st = moment - g_lag;
+            }
+            if (st > c->t_ms) st = c->t_ms;
+            double t0 = p->t_ms, t1 = c->t_ms, u = 0;
+            if (st < t0) {
+                if (p->ok && !p->offscreen && o && o->nd && o->t_ms > 0) { ci = g_prev; pi = g_old; t1 = t0; t0 = o->t_ms; u = -1; }
+                else if (g_tgt_no == p->no) { st = t0; ci = -1; }      // a hit's or the pause's picture: it is there
+            }
+            if (ci >= 0) {
+                double span = t1 - t0 > 0.5 ? t1 - t0 : c->tick_ms;
+                alpha = (float)((st - t0) / span);
+                if (alpha < 0) { alpha = 0; st = t0; }
+                if (!replay_pair(ci, pi, alpha, alpha + (float)u)) { ci = g_cur; pi = -1; }
+            }
+        }
+        if (ci >= 0 && pi < 0) {
+            S.shown_exact++;
+            st = c->t_ms; alpha = 1;
+            if (c->held && g_tgt_no != c->no) replay_pair(g_cur, -1, 1, 1);
+        }
+    }
+    g_ntrace++;
+    g_trace[ti].t = moment; g_trace[ti].alpha = alpha; g_trace[ti].raw = (float)age; g_trace[ti].st = st;
+    g_trace[ti].frame = (uint32_t)S.frames; g_trace[ti].after = g_tick_t;
+    if (pic || (g_sim && g_was_cut))
+        ml_log("[sim] tick %u refresh %.2f shown %.3f ticks%s%s", ls_frame(), moment, st / g_tick_len, g_was_cut ? " cut" : "",
+               g_even_on && g_cur >= 0 && !g_fr[g_cur].held ? " as drawn" : "");
 }
 
 void interp_pump(void) {
@@ -1136,6 +1323,8 @@ static int l_interp(lua_State *L) {
     N("lerped", S.last_lerped); N("snapped", S.last_draws - S.last_matched); N("conflicts", S.conflicts);
     N("late", g_late_used); N("cmds", S.last_cmds); N("bytes", S.last_bytes); N("alpha", S.last_alpha);
     N("now", qpc_ms());
+    lua_pushboolean(L, g_even); lua_setfield(L, -2, "even"); lua_pushboolean(L, g_even_on); lua_setfield(L, -2, "even_on");
+    N("lag", g_lag); N("shown", S.shown); N("shown_exact", S.shown_exact); N("golive", S.golive);
     N("ms_replay", S.replays ? S.ms_replay / (double)S.replays : 0.0); N("maxd", g_maxd);
     lua_newtable(L);
     for (int m = 0; m < M_NMETHODS; m++) if (S.notes[m]) N(method_name(m), S.notes[m]);
@@ -1149,6 +1338,9 @@ static int l_interp_set(lua_State *L) {
     lua_getfield(L, 1, "fps");
     if (lua_isnumber(L, -1)) { g_fps = (int)lua_tointeger(L, -1); if (g_fps > 0 && g_fps <= 60) g_fps = 0; }
     else if (lua_isstring(L, -1) && !_stricmp(lua_tostring(L, -1), "auto")) g_fps = -1;
+    lua_pop(L, 1);
+    lua_getfield(L, 1, "even");
+    if (!lua_isnil(L, -1)) g_even = lua_toboolean(L, -1);
     lua_pop(L, 1);
     lua_getfield(L, 1, "census");
     if (!lua_isnil(L, -1)) g_census = lua_toboolean(L, -1);

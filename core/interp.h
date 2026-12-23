@@ -44,6 +44,7 @@ typedef struct { uint32_t v; uint32_t kind; uint32_t size; } IrecArg;
 static inline uint32_t irec_f2u(float f) { union { float f; uint32_t u; } c; c.f = f; return c.u; }
 
 extern volatile int g_irec_on;
+extern volatile int g_irec_held;            // the draw just recorded is kept from the device (even motion below 60 Hz)
 void     irec_call(int method, int n, const IrecArg *a);
 void     irec_note(int method);
 unsigned irec_vcount(unsigned prim_type, unsigned prims);
@@ -52,6 +53,7 @@ unsigned irec_vcount(unsigned prim_type, unsigned prims);
 void interp_bringup(void);                  // gfx bring-up: read the cfg
 void interp_device(void *real9);            // the shim device exists (NULL = gone)
 int  interp_game_present(void);             // the game's Present: 1 = swallowed (we present replays), 0 = present it
+void interp_show(double moment);            // … it goes out for the refresh at `moment` (pace.c): below 60 Hz, draw that moment's picture
 void interp_drop(void);                     // before Reset / on loss: release every held frame
 void interp_soft_drop(void);                // the targets are replaced without a Reset: forget the frames, keep the state shadow
 void interp_lost(void);                     // a replay Present saw DEVICELOST

@@ -29,6 +29,7 @@ static double g_period, g_phase;                 // ms; 0 = unknown
 static int    g_phase_ok;
 static double g_last_ret;                        // the last blocking return (QPC ms)
 static double g_target;                          // the vblank the last presented frame is for
+static double g_moment;                          // pace_moment()
 #define NB 64
 static int    g_hist[NB];                        // 1-s window: return intervals, 1 ms buckets (10..73 ms)
 static double g_hsum[NB];                        // … and their sums (the period = the mean around the bucket)
@@ -221,6 +222,7 @@ next:
 // loop locked that way (every tick late, every tick "the last before the vblank") is broken by skipping the tick
 // after a long block.
 int pace_skip_present(void) {
+    g_moment = 0;
     if (!g_dev || ls_active()) return 0;
     double now = qpc_ms();
     g_win_ticks++;
@@ -234,6 +236,8 @@ int pace_skip_present(void) {
     double P = cap_period();
     if (!g_phase_ok) {   // no blocking Present seen yet (a fixed cap on a display that never blocks): plain cadence
         if (now < g_target - 2.0) { g_skipped++; return 1; }
+        g_moment = g_target + 1000.0 / 60 - 2.0;                     // on the cadence, up to a tick after now, as below
+        if (g_moment < now) g_moment = now;
         g_target = (now - g_target > P) ? now + P : g_target + P;
         return 0;
     }
@@ -260,9 +264,10 @@ int pace_skip_present(void) {
     if (nv <= g_target + 1.0) { g_skipped++; g_tr[ti].d = 'Q'; return 1; }   // a frame is already queued for it
     if (now + tick < nv - 1.0) { g_skipped++; g_tr[ti].d = 'N'; return 1; }  // a later tick still makes it
     g_tr[ti].d = 'P';
-    g_target = nv;
+    g_target = g_moment = nv;
     return 0;
 }
+double pace_moment(void) { return g_moment; }
 
 void pace_present_done(double ms) {
     double now = qpc_ms();

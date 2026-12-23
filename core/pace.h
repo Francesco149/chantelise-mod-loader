@@ -35,6 +35,7 @@ extern "C" {
 void pace_bringup(void);              // gfx bring-up (backend d3d9): read the cfg
 void pace_device(int up);             // the shim device exists (1) / is gone (0): hooks the clock site once
 int  pace_skip_present(void);         // the game's Present (after interp): 1 = don't show this tick's frame
+double pace_moment(void);             // the refresh the picture let through is for (QPC ms); 0 = shown at once, no refresh in mind
 void pace_present_done(double ms);    // a real Present of the game's frame took ms (the block)
 int  pace_capped(void);               // the cap in effect (0 = none)
 

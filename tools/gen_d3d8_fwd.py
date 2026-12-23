@@ -116,7 +116,8 @@ def main():
                     elif t.strip() == "float": items.append(f"IREC_F(a{i})")
                     else: items.append(f"IREC_V(a{i})")
                 arr = ", ".join(items) if items else "IREC_V(0)"
-                pre = f"if (g_irec_on) {{ IrecArg A[] = {{ {arr} }}; irec_call({idx}, {len(types)}, A); }} "
+                held = "if (g_irec_held) return D3D_OK; " if name.startswith("Draw") or name == "Clear" else ""   # even motion below 60 Hz
+                pre = f"if (g_irec_on) {{ IrecArg A[] = {{ {arr} }}; irec_call({idx}, {len(types)}, A); {held}}} "
             elif rec and name in NOTE9:
                 pre = f"if (g_irec_on) irec_note({idx}); "
             params = ", ".join(f"{t} a{i}" for i, t in enumerate(types))
