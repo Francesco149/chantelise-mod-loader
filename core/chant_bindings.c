@@ -62,12 +62,35 @@ static void build(lua_State *L, const char *id) {
 static void inst_scene(lua_State *L) { build(L, "scene"); }
 static void inst_camera(lua_State *L) { build(L, "camera"); }
 static void inst_heroine(lua_State *L) { build(L, "heroine"); }
+// core/lua/world.lua
+static void inst_map(lua_State *L) { build(L, "map"); }
+static void inst_hud(lua_State *L) { build(L, "hud"); }
+static void inst_enemies(lua_State *L) { build(L, "enemies"); }
+static void inst_spells(lua_State *L) { build(L, "spells"); }
+static void inst_money(lua_State *L) { build(L, "money"); }
+static void inst_items(lua_State *L) { build(L, "items"); }
+static void inst_shop(lua_State *L) { build(L, "shop"); }
+static void inst_defeat(lua_State *L) { build(L, "defeat"); }
+static void inst_rules(lua_State *L) { build(L, "rules"); }
+static void inst_save(lua_State *L) { build(L, "save"); }
+static void inst_text(lua_State *L) { build(L, "text"); }
 
 void chant_bindings_register(void) {
     static const gb_def D[] = {
         { "scene", "scene id 0x9b27284, loader threads", inst_scene, 1 },
         { "camera", "heading, drawn view, field of view, lock-on, rays", inst_camera, 1 },
         { "heroine", "her record 0x9c48b88 (read)", inst_heroine, 1 },
+        { "map", "the place, its chests and objects", inst_map, 1 },
+        { "hud", "projection, the HUD map", inst_hud, 1 },
+        { "enemies", "living actors, the lock-on target", inst_enemies, 1 },
+        { "spells", "the row of stones, spell names", inst_spells, 1 },
+        { "money", "purse, coin factor, pick-ups", inst_money, 1 },
+        { "items", "item.txt records, the bag", inst_items, 1 },
+        { "shop", "prices and counts", inst_shop, 1 },
+        { "defeat", "Game Over: hold, restart, the Yes / No box", inst_defeat, 1 },
+        { "rules", "damage factor, the low-health heart", inst_rules, 1 },
+        { "save", "save_commit / save_load", inst_save, 1 },
+        { "text", "speech bubbles, button names", inst_text, 1 },
     };
     for (unsigned i = 0; i < sizeof D / sizeof D[0]; i++) gb_register(&D[i]);
 }
