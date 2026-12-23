@@ -50,4 +50,121 @@ Controller
   "Game settings" shows and restores it).
 
 Uninstall
-  Steam Deck: "Chantelise Mods" in the library -> Uninstall.  Windows:
+  Steam Deck: "Chantelise Mods" in your library -> Uninstall.  Windows:
+  Launch tab -> "Uninstall..." -> "Remove everything": the game folder is as before; your saves stay (cml_saves\\, if there
+  is one: the mods' save backups).
+
+Trouble
+  "Windows doesn't let this program change the game folder": the game is in a protected folder.  Steam's own folder is
+  not one; for another copy run the launcher as administrator, or move the game.
+  The game folder's cml.log says what the loader did.  cml_loader.cfg: enabled=0 turns the loader off;
+  backend=d3d8 is the plain graphics path.
+
+Licences of the bundled parts: LICENSES\\.
+"""
+
+
+def sh(*cmd, env=None):
+    print("+", " ".join(cmd)); subprocess.run(cmd, cwd=ROOT, check=True, env=env)
+
+
+def nix_path(shell_var):
+    return subprocess.run(["nix", "develop", "--command", "sh", "-c", f"echo ${shell_var}"], cwd=ROOT,
+                          capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
+
+
+def cargo(*cmd, **embed):
+    # panic messages carry source paths: none of this machine's
+    home = os.path.expanduser("~")
+    embed["CML_RUSTFLAGS"] = " ".join([f"--remap-path-prefix={home}/.cargo/registry/src=crates",
+                                   f"--remap-path-prefix={os.path.realpath(ROOT)}=.", f"--remap-path-prefix={ROOT}=."])   # flake.nix hands them on
+    sh("nix", "develop", ".#launcher", "--command", "cargo", *cmd, "--manifest-path", "launcher/Cargo.toml",
+       "-p", "cml-gui", "--release", env=dict(os.environ, **embed))
+
+
+def no_private_paths(*files):
+    """Stop when a file to ship names this machine's folders, user or host."""
+    words = {w.encode() for w in (os.path.expanduser("~"), os.path.basename(os.path.expanduser("~")), ROOT, os.path.realpath(ROOT), os.uname().nodename)}
+    for f in files:
+        b = open(f, "rb").read()
+        for w in words:
+            at = b.find(w)
+            if at >= 0:
+                sys.exit(f"{f} names this machine: {b[max(0, at - 20):at + 100]!r}")
+
+
+def version():
+    core = re.search(r'CML_ML_VERSION "([^"]+)"', open(os.path.join(ROOT, "core", "loader_internal.h")).read()).group(1)
+    launcher = re.search(r'^version = "([^"]+)"', open(os.path.join(ROOT, "launcher", "Cargo.toml")).read(), re.M).group(1)
+    if core != launcher:
+        sys.exit(f"the loader is {core} (core/loader_internal.h), the launcher {launcher} (launcher/Cargo.toml): the update "
+                 "check compares the launcher's, so they are released as one")
+    return core
+
+
+def registry(ver):
+    """Pin this build's Linux launcher in the registry's `launcher` (what the installed ones update to)."""
+    lin = os.path.join(ROOT, "build", "dist", "ChanteliseModLauncher")
+    b = open(lin, "rb").read()
+    if f"cml_loader_version={ver};".encode() not in b:
+        sys.exit(f"{lin} doesn't carry loader {ver}: run tools/release.py first")
+    text = open(REGISTRY).read()
+    reg = json.loads(text)
+    reg["launcher"] = {"version": ver, "linux": {"url": f"{REPO}/releases/download/v{ver}/ChanteliseModLauncher",
+                                                 "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}}
+    new = json.dumps(reg, indent=2, ensure_ascii=False) + "\n"
+    open(REGISTRY, "w").write(new)
+    print(f"{REGISTRY}: launcher {ver} pinned.  Commit + push it.")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--registry", action="store_true")
+    a = ap.parse_args()
+    ver = version()
+    if a.registry:
+        return registry(ver)
+    if not a.no_build:
+        sh("nix", "develop", "--command", "make", "-C", "core", "-j16")
+    if f"cml_loader_version={ver};".encode() not in open(DLL, "rb").read():
+        sys.exit(f"{DLL} lacks the version mark cml_loader_version={ver};")
+    if not a.no_build:
+        win = ("build", "--target", "x86_64-pc-windows-gnu")
+        cargo(*win, CML_EMBED_DLL=DLL)     # Windows: run from inside the zip works too
+        # the Linux one carries the loader and the Windows launcher (installed as the game's custom.exe)
+        cargo("zigbuild", "--target", "x86_64-unknown-linux-gnu.2.28", CML_EMBED_DLL=DLL, CML_EMBED_WINEXE=EXE)
+    name = f"chantelise-mod-loader-{ver}"
+    out = os.path.join(ROOT, "build", "dist", name)
+    shutil.rmtree(out, ignore_errors=True); os.makedirs(os.path.join(out, "LICENSES"))
+    shutil.copy(EXE, out)
+    shutil.copy(DLL, out)
+    shutil.copy(os.path.join(ROOT, "steamdeck", "install.py"), os.path.join(out, "install-steamdeck.py"))
+    open(os.path.join(out, "README.txt"), "w", newline="\r\n").write(README.format(ver=ver))
+    lic = {"chantelise-mod-loader.txt": os.path.join(ROOT, "LICENSE"),
+           "MinHook.txt": os.path.join(ROOT, "core", "minhook", "LICENSE.txt"),
+           "d3d8to9.md": os.path.join(ROOT, "core", "d3d8to9", "LICENSE.md"),
+           "DearImGui.txt": os.path.join(nix_path("IMGUI_DIR"), "LICENSE.txt"),
+           "LuaJIT.txt": os.path.join(nix_path("LUAJIT_SRC"), "COPYRIGHT"),
+           "ComicRelief-OFL.txt": os.path.join(ROOT, "core", "fonts", "ComicRelief-OFL.txt")}
+    for dst, src in lic.items():
+        shutil.copy(src, os.path.join(out, "LICENSES", dst)); os.chmod(os.path.join(out, "LICENSES", dst), 0o644)
+    shutil.copy(os.path.join(ROOT, "launcher", "gui", "assets", "DejaVu-LICENSE.txt"), os.path.join(out, "LICENSES", "DejaVuSans.txt"))
+    no_private_paths(*(os.path.join(d, f) for d, _, fs in os.walk(out) for f in fs), LINUX)
+    z = out + ".zip"
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for d, _, fs in os.walk(out):
+            for f in sorted(fs):
+                p = os.path.join(d, f); zf.write(p, os.path.join(name, os.path.relpath(p, out)))
+    print(f"{z}: {os.path.getsize(z) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(z, 'rb').read()).hexdigest()}")
+    shutil.copy(z, os.path.join(ROOT, "build", "dist", "chantelise-mod-loader.zip"))
+    lin = os.path.join(ROOT, "build", "dist", "ChanteliseModLauncher")
+    shutil.copy(LINUX, lin); os.chmod(lin, 0o755)
+    if open(DLL, "rb").read() not in open(lin, "rb").read():
+        sys.exit("ChanteliseModLauncher doesn't embed this build's d3d8.dll (CML_EMBED_DLL)")
+    print(f"{lin}: {os.path.getsize(lin) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(lin, 'rb').read()).hexdigest()}")
+
+    print(f"release: gh release create v{ver} <the zips> {lin}, then tools/release.py --registry")
+
+if __name__ == "__main__":
+    main()
