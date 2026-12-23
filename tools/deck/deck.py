@@ -13,7 +13,8 @@
   tools/deck/deck input-stop                # end the input daemon (and the keep-awake)
   tools/deck/deck ticks [--secs N] [--god]  # the running game's ticks/s, tick gaps, loads, scene/map, per-thread CPU, GPU
   tools/deck/deck peek ADDR [TYPE [COUNT]]  # read its memory (u8..s32, f32); poke ADDR TYPE VALUE writes
-  tools/deck/deck warp MAP                  # from the field: load map 0..44 (the game's own warp request); --god keeps HP full
+  tools/deck/deck warp MAP                  # from the field: load map 0..44 (the game's own warp request).  ~10 warps fill the
+                                            #   game's texture list: restart.  ticks --god keeps HP full
   tools/deck/deck info                      # model, SteamOS, panel rates, AC, battery, gamescope
   tools/deck/deck lua 'return 1' | ping     # the loader's dev server (devserver=47700 in cml_loader.cfg) through ssh
   tools/deck/deck sh 'cmd'                  # run as deck (Game Mode env: XDG_RUNTIME_DIR, DISPLAY=:0)
@@ -346,10 +347,11 @@ def cmd_poke(a):
 
 
 def cmd_warp(a):
-    # the request map_warp_458c70() leaves (src/field.c, scene.c): target, no fade, request last; field only
+    # the request map_warp_458c70() leaves (../chantelise-foss src/field.c, scene.c, fade.c), written last; field only
     print(mem(f'''
 if rd(SCENE) != 1 or rd(LOADING): sys.exit("warp: only in the field with no loader running")
-wr(0x9dc0ff0, {a.map}); wr(0x9dc0ff8, 1); wr(0x9dc0fec, 1)
+wr(0x9b27438, 1); wr(0x9b27434, 1); wr(0x9b27430, rd(0x52a148))  # a finished fade: the warp waits for one
+wr(0x9dc0ff4, 1); wr(0x9dc0ff0, {a.map}); wr(0x9dc0ff8, 0); wr(0x9dc0fec, 1)
 t = time.monotonic()
 while time.monotonic() - t < 30:
     time.sleep(0.005)
