@@ -491,7 +491,9 @@ local function mouse_input(h)
   if not over then return right and 'back' or nil end
   if left or right then
     local r = p.rows[st.row + 1]
-    if left and (r.activate or not r.step) then row_act(p, r) else row_act(p, r, left and 1 or -1) end
+    local xl = left_of(h, p)
+    local on_value = r.step and x >= xl + (cx + iw / 2 - 8 - xl) * 0.56 - 8     -- a click on the value steps it
+    if left and not on_value and (r.activate or not r.step) then row_act(p, r) else row_act(p, r, left and 1 or -1) end
     return 'done'
   end
   return nil
