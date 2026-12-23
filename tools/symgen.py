@@ -21,7 +21,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FOSS = os.path.join(os.path.dirname(ROOT), "chantelise-foss")
+FOSS = os.environ.get("CHF_ROOT", "/opt/src/chantelise-foss")
 EPHE = os.environ.get("CHF_EPHE", "/mnt/ephemeral/chantelise-foss")
 EXE = os.path.join(EPHE, "game", "chantelise.unpacked.exe")
 IDA_TSV = os.path.join(EPHE, "decompiled-ida", "steam", "functions_ida.tsv")
