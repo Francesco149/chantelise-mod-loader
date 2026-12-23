@@ -12,7 +12,7 @@
 | **G** graphics | HUD table + full-screen pictures in widescreen, high refresh (interpolation incl. the skinned models' palettes), vs.1.1 shaders without d3dx9_43.dll, pacing, device reset, `cml det` masks | `core/*.c/h/cpp` (graphics, lockstep), `profiles/`, `tests/lockstep`, `tests/lua/{gfx,wide,interp}*` |
 | **U** UI | **done** (2026-12-23). `mod.ui.native`: mod pages in the title's and the pause menu's Options, title line, toasts, `on_draw`, `mod.config` pages; mod `display` | `core/lua/ui.lua`, `core/lua/config.lua`, `core/label.c`, `tests/lua/ui*`, `tests/mods/ui_demo`; [M] `mods/display` |
 | **C** camera | `mod.game.camera`, `mod.game.heroine`, input (mouse, right stick, raw); mod `modern-camera` | `core/lua/game.lua`, `core/input.c/h`, `tests/lua/camera*`; [M] `mods/modern-camera` |
-| **W** wardrobe | recolour Elise and Chante by region; mod `wardrobe` | `core/recolor.c/h`, `core/imgfile.c`; [M] `mods/wardrobe`, `tools/wardrobe` |
+| **W** wardrobe | **done** (2026-12-23), first-load times on the Deck still to be measured. Recolour Elise and Chante by region; mod `wardrobe` | `core/recolor.c/h`, `core/imgfile.c`; [M] `mods/wardrobe`, `tools/wardrobe` |
 | **Q** quality of life | after the community research: `core/lua/world.lua`, `core/lua/store.lua`; mods `qol`, `treasure-guide` | those |
 | **D** Deck | baseline, pads, Proton fixes, performance | `tools/deck`, `docs/STEAMDECK*.md`, `core/bgmloop.c`, `core/pace.c` |
 | **L** launcher | **done** (2026-12-23, on fakes: not yet with the real DLL, the real `custom.exe`, the Deck) | `launcher/`, `steamdeck/`, `loader.toml`, `tools/release.py` |
