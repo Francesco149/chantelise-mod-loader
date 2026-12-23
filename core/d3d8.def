@@ -1,0 +1,7 @@
+LIBRARY d3d8
+EXPORTS
+Direct3DCreate8
+ValidatePixelShader=cml_fwd_ValidatePixelShader
+ValidateVertexShader=cml_fwd_ValidateVertexShader
+DebugSetMute=cml_fwd_DebugSetMute
+Direct3D8EnableMaximizedWindowedModeShim=cml_fwd_Direct3D8EnableMaximizedWindowedModeShim

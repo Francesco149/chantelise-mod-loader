@@ -1,0 +1,1 @@
+# HUD anchors for widescreen: group side texture x0 y0 x1 y1 [key|keyy|abs] (format: core/wide.c)

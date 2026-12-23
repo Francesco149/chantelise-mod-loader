@@ -1,0 +1,3 @@
+-- core/lua/ui.lua — mod.ui.native (being ported)
+local mem, sym, hook, log, assets, frame = ...
+return { page = function() end }

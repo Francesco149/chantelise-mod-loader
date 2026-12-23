@@ -1,0 +1,3 @@
+-- core/lua/store.lua — mod.store (being ported)
+local mem, hook, log, dir, mkdir, on_tick = ...
+return { install = function() end, view = function(id) return { get = function() end, set = function() end } end }
