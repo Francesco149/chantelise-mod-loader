@@ -629,6 +629,7 @@ def cmd_diffdump(a):
 
 DET = os.environ.get("CML_DET", "det")   # the run name of `det`: one per agent
 VOLATILE = os.path.join(ROOT, "tests", "lockstep", "volatile.txt")
+DET = os.environ.get("CML_DET", "det")   # run name of `det`: one per agent
 ENV_D3D = os.path.join(ROOT, "tests", "lockstep", "env-d3d.txt")
 ENV_SIZE = os.path.join(ROOT, "tests", "lockstep", "env-size.txt")
 ENV_DRAW = os.path.join(ROOT, "tests", "lockstep", "env-draw.txt")
