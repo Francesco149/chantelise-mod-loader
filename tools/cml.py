@@ -7,6 +7,7 @@
   tools/cml wait R 'expr'                # poll a Lua expression until truthy
   tools/cml shot R [OUT.png] [--x|--game] # the output of the next Present (--game: the render-scale game buffer, --x: the X screen)
   tools/cml log R [-n 40]                # tail of cml.log
+  tools/cml replay R leg-16-palace [--mods ..]   # a whole recording: does it end as retail did?
   tools/cml down R | down --all
   tools/cml ls
 
@@ -691,6 +692,23 @@ def det_run(name, a, mods, save, cfg=None):
     return res, hashes, kept
 
 
+def cmd_replay(a):
+    """replay chantelise-foss scenarios to their end: same random numbers and scene there as retail's own recording = nothing drifted"""
+    bad = 0
+    for sc in a.scenario:
+        a.movie = resolve_movie(sc)
+        with open(os.path.join(os.path.dirname(a.movie), "expected.wine-headless.json")) as f:
+            exp = json.load(f)
+        a.end_at, a.hash_every, a.also_dump, a.tag = int(exp["frame"]), 0, [], "replay"
+        t0 = time.time()
+        res, _, _ = det_run(a.run, a, a.mods or "", movie_save(a.movie) or "@fresh")
+        ok = res["rng"] == exp["rng"] and res["scene"] == str(exp["scene"])
+        bad += not ok
+        print(f"{'SAME' if ok else 'DRIFTED'}  {os.path.basename(os.path.dirname(a.movie)):22} tick {exp['frame']:>6}  rng {res['rng']} / {exp['rng']}  "
+              f"scene {res['scene']} / {exp['scene']}  {time.time() - t0:.0f} s  mods {a.mods or '-'}", flush=True)
+    sys.exit(1 if bad else 0)
+
+
 def cmd_det(a):
     """replay MOVIE with and without --mods (or twice the same: --calibrate / no --mods) and compare state"""
     save = a.save or (movie_save(a.movie) if a.movie else None) or "@fresh"
@@ -788,6 +806,10 @@ def main():
     p = sp.add_parser("ls"); p.set_defaults(f=cmd_ls)
     p = sp.add_parser("diffdump"); p.add_argument("a"); p.add_argument("b"); p.add_argument("--volatile", default=VOLATILE)
     p.add_argument("-n", type=int, default=40); p.set_defaults(f=cmd_diffdump)
+    p = sp.add_parser("replay", help="does a chantelise-foss scenario end as recorded (rand() and scene at its last tick)?")
+    p.add_argument("run"); p.add_argument("scenario", nargs="+"); p.add_argument("--mods"); p.add_argument("--modcfg", nargs="*")
+    p.add_argument("--cfg", nargs="*", default=["draw=0", "width=160", "height=120", "mute=1"], help="default: nothing drawn (draw=0), silent")
+    p.add_argument("--timeout", type=float, default=7200); p.set_defaults(f=cmd_replay)
     p = sp.add_parser("det", help="render-only proof: replay with/without --mods, compare state")
     p.add_argument("movie", nargs="?", type=lambda v: resolve_movie(v)); p.add_argument("--mods"); p.add_argument("--base", help="mods on both sides")
     p.add_argument("--save"); p.add_argument("--end-at", type=int, default=1800); p.add_argument("--hash-every", type=int, default=60)

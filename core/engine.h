@@ -95,6 +95,8 @@
 #define EN_TEX_TABLE    0x9e0cf38u    // the live records; full = a message box
 #define EN_NTEX_TABLE   160
 #define EN_D3DX_TEXMEM  0x49459bu     // D3DXCreateTextureFromFileInMemoryEx, static D3DX8, stdcall, 15 args
+#define EN_DX_MATH      0x533518u     // which matrix routines the static D3DX took: 0xffff not yet, 0 x87, 1 3DNow!, 2 SSE2, 3 SSE
+#define EN_DX_MATH_INIT 0x494886u     // int __stdcall (1): chooses them once
 #define EN_ARCHIVE_READ 0x430070u     // int __cdecl (name, buf): unpacked bytes, 0 = not in the archive
 
 // ── sound ──

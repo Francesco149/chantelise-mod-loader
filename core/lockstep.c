@@ -229,12 +229,22 @@ void ls_note_esc(void) {
     if (g_rec && !g_replay) { fprintf(g_rec, "{\"esc\": %u}\n", g_frame); fflush(g_rec); }
 }
 
+// ── trace=1: `frame N scene rng mask cw` + the dwords of watch=VA,VA.. a line, as rhost's --log-every 1 --watch (tools/lockdiff.py) ──
+static FILE *g_trace; static uint32_t g_watch[64]; static int g_nwatch;
+static unsigned fpu_cw(void) { uint16_t cw; __asm__ volatile("fnstcw %0" : "=m"(cw)); return cw; }
+
 // ── the boundary (clock call site, pre: replaces the clock) ─────────────────
 static int is_dump(uint32_t f) { for (int i = 0; i < g_ndump; i++) if (g_dump_at[i] == f) return 1; return 0; }
 static void boundary(void) {
     if (g_frame == 0 && g_has_seed) EN_U32(EN_RNG) = g_seed;
     g_vclock += 17;
     if (g_ndef) run_deferred();
+    if (g_trace) {
+        fprintf(g_trace, "frame %u scene=%d rng=%08x mask=%04x cw=%04x", g_frame, EN_I32(EN_SCENE), EN_U32(EN_RNG), g_sticky, fpu_cw());
+        for (int i = 0; i < g_nwatch; i++) fprintf(g_trace, " %x=%d", g_watch[i], EN_I32(g_watch[i]));
+        fputc('\n', g_trace);
+        if (g_frame % 60 == 0 || g_frame == g_end_at) fflush(g_trace);
+    }
     if (g_hash_every && g_frame && g_frame % g_hash_every == 0)
         ml_log("hash f%u sem=%016llx rng=%08x scene=%d", g_frame, (unsigned long long)ls_state_hash(),
                EN_U32(EN_RNG), EN_I32(EN_SCENE));
@@ -262,6 +272,52 @@ static int clock_pre(uint32_t *regs, void *u) {
     return 1;
 }
 
+// ── the processor retail's D3DX asks about (cpu=host leaves it) ──
+// Its SSE / 3DNow! matrix routines use rcpps / rsqrtps, whose low bits belong to the maker of the processor, and round otherwise than its
+// x87 ones: one bit in the camera's eye some 1000 ticks in, another fight after 3000.  chantelise-foss's replays were recorded on an
+// MMX-only GenuineIntel part (its tools/rhost/rh_pin.c); the same answers here.
+static const uint32_t CPU_SITES[] = { 0x494643, 0x494706, 0x494714, 0x494757, 0x49478e, 0x4a49d9, 0x4a49e4, 0x4a4a00, 0x4a4a1b, 0x4a4a2d, 0x4b48c3 };
+#define N_CPU_SITES (sizeof CPU_SITES / sizeof CPU_SITES[0])
+static LONG CALLBACK cpuid_veh(EXCEPTION_POINTERS *e) {
+    if (e->ExceptionRecord->ExceptionCode != EXCEPTION_BREAKPOINT) return EXCEPTION_CONTINUE_SEARCH;
+    uint32_t at = (uint32_t)(uintptr_t)e->ExceptionRecord->ExceptionAddress;
+    size_t i = 0;
+    while (i < N_CPU_SITES && CPU_SITES[i] != at) i++;
+    if (i == N_CPU_SITES) return EXCEPTION_CONTINUE_SEARCH;
+    CONTEXT *c = e->ContextRecord;
+    DWORD leaf = c->Eax;
+    c->Eax = leaf == 0 ? 1 : leaf == 1 ? 0x633 : 0;
+    c->Ebx = leaf == 0 ? 0x756e6547 : 0;                       // "Genu" "ineI" "ntel"
+    c->Edx = leaf == 0 ? 0x49656e69 : leaf == 1 ? 0x0081fbff : 0;
+    c->Ecx = leaf == 0 ? 0x6c65746e : 0;
+    c->Eip = at + 2;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+static BOOL WINAPI my_feature(DWORD f) { return f == PF_MMX_INSTRUCTIONS_AVAILABLE; }
+static int pin_cpu(void), g_cpu;
+void ls_early(void) {   // before the device: the first matrix comes long before the first tick
+    if (config_get_bool("lockstep", 0) && strcmp(config_get_str("cpu", "pinned"), "host")) g_cpu = pin_cpu();
+}
+static int pin_cpu(void) {
+    for (size_t i = 0; i < N_CPU_SITES; i++)
+        if (EN_U16(CPU_SITES[i]) != 0xa20f) { ml_log("[lockstep] no cpuid at %08x: the processor is the host's", CPU_SITES[i]); return 0; }
+    if (!AddVectoredExceptionHandler(1, cpuid_veh)) return 0;
+    for (size_t i = 0; i < N_CPU_SITES; i++) {
+        DWORD old;
+        VirtualProtect((void *)(uintptr_t)CPU_SITES[i], 2, PAGE_EXECUTE_READWRITE, &old);
+        EN_U16(CPU_SITES[i]) = 0x90cc;                          // int3; nop
+        VirtualProtect((void *)(uintptr_t)CPU_SITES[i], 2, old, &old);
+    }
+    iat_patch("IsProcessorFeaturePresent", (void *)my_feature);
+    if (EN_I32(EN_DX_MATH) != 0xffff) {                         // WinMain has made a matrix already: let D3DX choose again
+        int was = EN_I32(EN_DX_MATH);
+        EN_I32(EN_DX_MATH) = 0xffff;
+        ((int (__stdcall *)(int))(uintptr_t)EN_DX_MATH_INIT)(1);
+        ml_log("[lockstep] D3DX's matrix routines: %d -> %d (0 x87, 1 3DNow!, 2 SSE2, 3 SSE)", was, EN_I32(EN_DX_MATH));
+    }
+    return 1;
+}
+
 int ls_bringup(void) {
     if (!config_get_bool("lockstep", 0)) return 0;
     uintptr_t site = EN_CLOCK_SITE;
@@ -279,6 +335,14 @@ int ls_bringup(void) {
         while (*p == ',' || *p == ' ') p++;
     }
     _snprintf(g_rundir_dump, MAX_PATH, "%s", g_gamedir);
+    if (config_get_bool("trace", 0)) {
+        char p[MAX_PATH]; _snprintf(p, MAX_PATH, "%strace.txt", g_gamedir);
+        g_trace = fopen(p, "w");
+        for (const char *w = config_get_str("watch", ""); *w && g_nwatch < 64; ) {
+            g_watch[g_nwatch++] = (uint32_t)strtoul(w, (char **)&w, 16);
+            while (*w == ',' || *w == ' ') w++;
+        }
+    }
     const char *vol = config_get_str("volatile", "");
     if (*vol) { char p[MAX_PATH]; _snprintf(p, MAX_PATH, "%s%s", (vol[1] == ':' ? "" : g_gamedir), vol); load_volatile(p); }
     const char *mv = config_get_str("movie", ""), *rec = config_get_str("record", "");
@@ -304,8 +368,8 @@ int ls_bringup(void) {
     if (!real_CreateThread) { ml_log("[lockstep] CreateThread import not found — lockstep OFF"); return 0; }
     if (!cs_add_c(site, clock_pre, NULL, NULL, -200)) return 0;
     g_on = 1;
-    ml_log("[lockstep] ON: clock site 0x%08x, pace=%s, seed=%s, vtime imports=%d, movie=%s, record=%s, hash_every=%u, end_at=%u",
-           (unsigned)site, g_turbo ? "turbo" : "realtime", g_has_seed ? seed : "none", nt, g_replay ? mv : "-",
+    ml_log("[lockstep] ON: clock site 0x%08x, pace=%s, seed=%s, vtime imports=%d, cpu=%s, movie=%s, record=%s, hash_every=%u, end_at=%u",
+           (unsigned)site, g_turbo ? "turbo" : "realtime", g_has_seed ? seed : "none", nt, g_cpu ? "pinned" : "host", g_replay ? mv : "-",
            g_rec ? rec : "-", g_hash_every, g_end_at);
     return 1;
 }

@@ -10,6 +10,7 @@
 
 #include "d3d9_shim.h"
 #include "gfx.h"
+#include "config.h"
 #include "engine.h"
 #include "wide.h"
 #include "overlay.h"
@@ -51,6 +52,24 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_GetBackBuffer(IDirect3DDevi
 static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_TestCooperativeLevel(IDirect3DDevice9 *);
 
 #include "d3d9_fwd.h"   // generated: fwd_* thunks + g_IDirect3D9_vt / g_IDirect3DDevice9_vt
+
+// draw=0 (lockstep only): the game does all its work, the card none; a whole recording in a few minutes (cml replay)
+static HRESULT STDMETHODCALLTYPE no_dp(IDirect3DDevice9 *d, D3DPRIMITIVETYPE t, UINT v, UINT n) { (void)d; (void)t; (void)v; (void)n; return D3D_OK; }
+static HRESULT STDMETHODCALLTYPE no_dip(IDirect3DDevice9 *d, D3DPRIMITIVETYPE t, INT b, UINT m, UINT nv, UINT i, UINT n) {
+    (void)d; (void)t; (void)b; (void)m; (void)nv; (void)i; (void)n; return D3D_OK;
+}
+static HRESULT STDMETHODCALLTYPE no_dpup(IDirect3DDevice9 *d, D3DPRIMITIVETYPE t, UINT n, const void *p, UINT s) {
+    (void)d; (void)t; (void)n; (void)p; (void)s; return D3D_OK;
+}
+static HRESULT STDMETHODCALLTYPE no_dipup(IDirect3DDevice9 *d, D3DPRIMITIVETYPE t, UINT m, UINT nv, UINT n, const void *i, D3DFORMAT f, const void *p, UINT s) {
+    (void)d; (void)t; (void)m; (void)nv; (void)n; (void)i; (void)f; (void)p; (void)s; return D3D_OK;
+}
+static const IDirect3DDevice9Vtbl *undrawn_vt(void) {
+    static IDirect3DDevice9Vtbl v;
+    v = g_IDirect3DDevice9_vt;
+    v.DrawPrimitive = no_dp; v.DrawIndexedPrimitive = no_dip; v.DrawPrimitiveUP = no_dpup; v.DrawIndexedPrimitiveUP = no_dipup;
+    return &v;
+}
 
 static WrapDev9 *g_dev9;
 static char g_shot[MAX_PATH];
@@ -176,7 +195,7 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3D9_CreateDevice(IDirect3D9 *This, UI
     if (FAILED(hr) || !real) { *out = NULL; return hr; }
     WrapDev9 *d = (WrapDev9 *)calloc(1, sizeof *d);
     if (!d) { *out = real; return hr; }
-    d->lpVtbl = &g_IDirect3DDevice9_vt;
+    d->lpVtbl = config_get_bool("lockstep", 0) && !config_get_bool("draw", 1) ? undrawn_vt() : &g_IDirect3DDevice9_vt;
     d->real = real;
     d->d3d = w;
     d->fmt = D3DFMT_X8R8G8B8;

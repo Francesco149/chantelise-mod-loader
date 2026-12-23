@@ -252,7 +252,7 @@ static int bring_up_early(void) {
         ml_log("[loader] safe boot — pure passthrough, no mods this run");
         return 0;
     }
-    if (config_get_bool("lockstep", 0)) return 1;
+    if (config_get_bool("lockstep", 0)) { if (g_known) ls_early(); return 1; }
     bootguard_init();
     if (bootguard_tripped()) {            // the last starts never got to the title
         int r = bootui_recover(bootguard_fails(), bootguard_last_stage());

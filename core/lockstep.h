@@ -15,11 +15,15 @@
 //   input    the poll (0x47b73c) is replaced by the movie's mask for tick F (sticky; player 2 = 0);
 //            `{"esc": F}` posts ESC during tick F; `{"rngseed": [F, V]}` sets the RNG.  The movie format
 //            is openrecet's flat trace (tests/scenarios/*/trace.jsonl), so its scenarios replay here.
+//   cpu      the static D3DX's CPUID questions are answered as rhost answers them (MMX-only GenuineIntel): x87 matrix routines,
+//            the same bits on every machine and as in the recordings.  cpu=host: as on the player's machine.
 //   gate     0x73dfca0 (the WM_ACTIVATE pause flag) is held at 1.
 //
 // Keys (cml_loader.cfg): lockstep=1  pace=turbo|realtime  seed=19937 (none = keep retail's)
 //   movie=PATH (replay)  record=PATH (real devices → a flat trace; use pace=realtime)
 //   hash_every=N (log `hash f<F> sem=<16 hex>` every N ticks)  dump_at=F,F,..  end_at=F
+//   draw=0 (nothing is drawn, all else as ever: fast)
+//   trace=1 [watch=VA,VA..] (trace.txt, a line a tick in rhost's format: tools/lockdiff.py finds the first difference)
 //   volatile=PATH (dword addresses left out of the semantic hash)
 // At end_at: `RESULT frame=F sem=… rng=…` in cml.log (the run keeps going, paused input).
 #ifndef CML_LOCKSTEP_H
@@ -28,6 +32,7 @@
 #include <stdint.h>
 struct lua_State;
 
+void     ls_early(void);                   // main thread, before the device: the processor's answers
 int      ls_bringup(void);                 // main thread, bring-up (before the first tick)
 int      ls_active(void);
 uint32_t ls_frame(void);                   // tick calls so far (lockstep frame)
