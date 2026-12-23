@@ -4,7 +4,7 @@
 - Forked, bound to Chantelise 1.16, builds; under wine the title, town and field run on `backend=d3d9` with `aspect=fill` (3D Hor+ right, 2D centred: no
   HUD table yet), lockstep replays chantelise-foss's scenarios.
 - Lua side: `mod.game.scene`; `mod.ui.native` + `mod.config` pages done (`tests/lua/ui.lua`, `ui_display.lua`), mod `display` too; `store.lua`, `world.lua` are stubs.
-- Deck: the game is installed (same exe), never started there before 2026-12-23.
+- Deck: the game is installed (same exe). Shared by D2 and M: `mkdir /mnt/ephemeral/chantelise-mod-loader/deck.lock` before use.
 
 ## Pieces (one agent each; owner of files)
 | piece | what | files it owns |
@@ -14,7 +14,9 @@
 | **C** camera | `mod.game.camera`, `mod.game.heroine`, input (mouse, right stick, raw); mod `modern-camera` | `core/lua/game.lua`, `core/input.c/h`, `tests/lua/camera*`; [M] `mods/modern-camera` |
 | **W** wardrobe | **done** (2026-12-23), first-load times on the Deck still to be measured. Recolour Elise and Chante by region; mod `wardrobe` | `core/recolor.c/h`, `core/imgfile.c`; [M] `mods/wardrobe`, `tools/wardrobe` |
 | **Q** quality of life | after the community research: `core/lua/world.lua`, `core/lua/store.lua`; mods `qol`, `treasure-guide` | those |
-| **D** Deck | baseline, pads, Proton fixes, performance | `tools/deck`, `docs/STEAMDECK*.md`, `core/bgmloop.c`, `core/pace.c` |
+| **D** Deck baseline | **done** (2026-12-23): `docs/STEAMDECK-baseline.md`. 40 Hz = slow motion; wined3d stalls per skinned subset (a core pinned, 8.6 W in town; DXVK 4.0 W); music silent every second pass; opening movie invisible | `docs/STEAMDECK-baseline.md` |
+| **D2** the loader on the Deck | install through the launcher, before / after, pacing, music, picture, controls | `tools/deck`, `docs/STEAMDECK.md`, `steamdeck/`, `core/bgmloop.c`, `core/pace.c` |
+| **M** movie | the opening movie visible under Proton, skippable | `core/movie.c/h`, `tests/lua/movie*` |
 | **L** launcher | **done** (2026-12-23, on fakes: not yet with the real DLL, the real `custom.exe`, the Deck) | `launcher/`, `steamdeck/`, `loader.toml`, `tools/release.py` |
 | **T** treasure guide | `mod.game.places`, mod `guide` | `core/lua/places.lua`; [M] `mods/guide` |
 
