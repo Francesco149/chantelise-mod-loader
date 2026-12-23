@@ -27,6 +27,7 @@ static float g_vw, g_h;      // retail's view (game px): view_w × game_h
 static float g_ox, g_sx;     // centre offset, full-width stretch
 static int   g_open;         // mod.screen.anchor('T'): centred like 'C', not cut to the 4:3 column (marks on things of the 3D world)
 static char  g_force;        // mod.screen.anchor: the side of every non-full quad drawn while set (0 = the table decides)
+static float g_home;         // … with 'H': the centre (of 640) of the whole row the quads belong to
 static float g_hud = 1.0f;   // HUD anchors: fraction of the margin to move (hud= %)
 static uint8_t g_tag[EN_NQUADS];   // per quad of retail's batch: the side its CODE rule gave it (0 = none)
 static char  g_scope;        // the side of everything drawn inside a @call rule's call
@@ -593,7 +594,7 @@ static char remap_group(uint8_t *v, uint32_t n, uint32_t stride) {
         return act;
     }
     if (g_group_tag && act == A_CENTRE && !(full && ylo <= 0.5f && yhi >= g_h - 0.5f)) {   // the code rule knows the widget: no guessing by place, no clipping to the column
-        act = g_group_tag;
+        act = g_force && g_force != A_CENTRE ? g_force : g_group_tag;   // a mod's quad with a side of its own inside the widget
         if (act == A_CENTRE || act == A_THING) act = A_MARK;
         g_need_clear = 0;
     }
@@ -669,7 +670,7 @@ static char remap_group(uint8_t *v, uint32_t n, uint32_t stride) {
         dx = g_ox * (1.0f + g_hud * t);
     }
     if (act == A_HOME) {            // a row at the right edge whose chosen one slides over to head the page in the middle
-        float t = ((lo + hi) * 0.5f * kx - 148.0f) / 384.0f;
+        float t = ((g_force == A_HOME ? g_home : (lo + hi) * 0.5f * kx) - 148.0f) / 384.0f;
         dx = g_ox * (1.0f + g_hud * (t < 0 ? 0 : t > 1 ? 1 : t));
     } else if (act == A_CROSS) {    // a window that enters at the left edge and leaves over the right one: the 256 wide frame leads
         static float t = -1;
@@ -802,4 +803,9 @@ void wide_frame(void) {
 
 void wide_reload_rules(void) { load_rules(); g_rules_loaded = 1; }
 
-void wide_force(char side) { g_open = side == 'T'; if (g_open) side = A_CENTRE; g_force = (side == A_LEFT || side == A_RIGHT || side == A_CENTRE) ? side : 0; }
+void wide_force(char side, float centre) {
+    g_open = side == 'T';
+    if (g_open) side = A_CENTRE;
+    g_home = centre;
+    g_force = (side == A_LEFT || side == A_RIGHT || side == A_CENTRE || side == A_HOME) ? side : 0;
+}

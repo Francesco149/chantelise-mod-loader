@@ -343,7 +343,7 @@ static int l_reload_hud(lua_State *L) { wide_reload_rules(); lua_pushboolean(L, 
 // side in widescreen (pushed to the screen edge by hud= %); nil = retail's table decides again.  Always reset it.
 static int l_anchor(lua_State *L) {
     const char *s = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
-    wide_force(s[0] ? (char)(s[0] & ~0x20) : 0);
+    wide_force(s[0] ? (char)(s[0] & ~0x20) : 0, (float)lua_tonumber(L, 2));
     return 0;
 }
 

@@ -722,6 +722,15 @@ local function entry_at(i)
   local glow = i == sel and picked < 15 and floor(max(0, sin(picked * 0.20943952)) * 127) or 0
   return x, i * gap, lshift(max(0, min(255, 16 * i32(P_TICKS))), 24), glow
 end
+-- a plate that stands with the game's own rows: at the right edge of a wide screen, on its way to head a page in the middle
+local function home_plate(x, ...)
+  anchor_side = 'H'
+  assets.anchor('H', x + 112)
+  local ok, err = pcall(N.plate, x, ...)
+  anchor_side = nil
+  assets.anchor(nil)
+  if not ok then error(err, 0) end
+end
 local ent = { k = 0, idx = nil, over = nil, squeeze = 1 }
 local function entry_pre(c)                                     -- one plate about to join the batch
   local n, sel = i32(P_CNT), i32(P_SEL)
@@ -734,7 +743,7 @@ local function entry_pre(c)                                     -- one plate abo
     elseif on_page and st.host == 'pause' then ent.over = on_page.title end
     if ent.idx and ent.idx ~= sel then
       local x, y, a = entry_at(ent.idx)
-      N.plate(x, y * ent.squeeze, hub_label(), false, bor(a, 0xffffff))
+      home_plate(x, y * ent.squeeze, hub_label(), false, bor(a, 0xffffff))
       settex(i32(PLATES)); colorop(7)
     end
   end
@@ -749,7 +758,7 @@ end
 local function entries_post()
   if ent.k > 0 and ent.over then
     local x, y, a, glow = entry_at(i32(P_SEL))
-    N.plate(x, y * ent.squeeze, ent.over, true, bor(a, 0xffffff), glow)
+    home_plate(x, y * ent.squeeze, ent.over, true, bor(a, 0xffffff), glow)
   end
   ent.k = 0
 end
