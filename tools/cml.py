@@ -30,6 +30,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -697,6 +698,11 @@ def det_run(name, a, mods, save, cfg=None):
     return res, hashes, kept
 
 
+def lua_errors(text):
+    """The log lines of a mod's or the loader's Lua failing: the game goes on, the mod does not."""
+    return [l for l in text.splitlines() if re.search(r"^\[(ui|lua|cfg|store|exec|hook)\].*(\berror\b|failed|disabling|handler removed)|table overflow", l, re.I)]
+
+
 def cmd_replay(a):
     """replay chantelise-foss scenarios to their end: same random numbers and scene there as retail's own recording = nothing drifted"""
     bad = 0
@@ -710,12 +716,15 @@ def cmd_replay(a):
         a.end_at, a.hash_every, a.also_dump, a.tag = int(exp["frame"]), 0, [], "replay"
         t0 = time.time()
         res, _, _ = det_run(a.run, a, a.mods or "", movie_save(a.movie) or "@fresh")
-        ok = res["rng"] == exp["rng"] and res["scene"] == str(exp["scene"])
+        errs = lua_errors(read_log(run_dir(a.run)))
+        ok = res["rng"] == exp["rng"] and res["scene"] == str(exp["scene"]) and not errs
         bad += not ok
         sv = os.path.join(run_dir(a.run), "save.dat")
         sha = hashlib.sha256(open(sv, "rb").read()).hexdigest()[:12] if os.path.exists(sv) else "-"
         print(f"{'SAME' if ok else 'DRIFTED'}  {os.path.basename(os.path.dirname(a.movie)):22} tick {exp['frame']:>6}  rng {res['rng']} / {exp['rng']}  "
               f"scene {res['scene']} / {exp['scene']}  {time.time() - t0:.0f} s  save.dat {sha}  mods {a.mods or '-'}", flush=True)
+        for l in errs[:5]:
+            print("     log: " + l[:300])
     sys.exit(1 if bad else 0)
 
 
@@ -768,6 +777,9 @@ def cmd_det(a):
             for lo, hi, n in ranges(dd)[:12]:
                 ex = next(t for t in dd if t[0] == lo)
                 print(f"    {lo:08x}..{hi + 4:08x} {n:6d} dw   e.g. {ex[1]:08x} vs {ex[2]:08x}")
+    errs = [] if a.calibrate else [f"{t}: {l}" for t, _, _ in sides for l in lua_errors(open(os.path.join(RUNS, DET + "-out", f"{t}.log"), errors="replace").read())]
+    for l in errs[:5]:
+        print("  LUA ERROR " + l[:300])
     same = not d
     print(f"{'IDENTICAL' if same else 'DIFFERENT'}: {len(d)} dword diff(s) at f{a.end_at} (outside {len(vol)} volatile); "
           f"hash lines {len(ha)}/{len(hb)}, first differing: {first or '-'}")
@@ -779,7 +791,7 @@ def cmd_det(a):
     for lo, hi, n in ranges(d)[:20]:
         ex = next(t for t in d if t[0] == lo)
         print(f"  {lo:08x}..{hi + 4:08x} {n:6d} dw   e.g. {ex[1]:08x} vs {ex[2]:08x}")
-    sys.exit(0 if same else 1)
+    sys.exit(0 if same and not errs else 1)
 
 
 def main():
