@@ -28,3 +28,9 @@
 
 ## Human queue
 (nothing yet)
+
+## Decisions (main session, 2026-12-23)
+- Most wanted by players, in order: camera; pads that spin the camera; mouse; full screen crash; defeat = back to town; money grind; unexplained rules and chest
+  riddles; lock-on and depth ([M] `docs/research/community.md`). Pieces C, G, Q cover them; a **treasure guide** (piece T: chest state per area, hints in steps:
+  nudge, solution, live progress; where the story goes next) follows once U and Q's `mod.game.map` are in master.
+- Defaults: conveniences on, anything that touches balance off, preset "Stock" = nothing changed.
