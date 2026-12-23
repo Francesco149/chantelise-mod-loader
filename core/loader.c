@@ -337,7 +337,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID reserved) {
         GetModuleFileNameA(h, g_gamedir, MAX_PATH); g_gamedir[MAX_PATH - 1] = 0;
         char *bs = strrchr(g_gamedir, '\\');
         if (bs) bs[1] = 0; else g_gamedir[0] = 0;
-        _snprintf(g_logpath, MAX_PATH, "%srml.log", g_gamedir);
+        _snprintf(g_logpath, MAX_PATH, "%scml.log", g_gamedir);
         crashlog_init(g_logpath);
         bootui_attach();
         char host[MAX_PATH] = "";
