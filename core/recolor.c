@@ -478,7 +478,8 @@ static void blobs(const image_t *im, uint8_t *seg, const uint8_t *px, int w, int
                     if (!seen[j] && seg[j] == im->blob[b].big) { seen[j] = 1; q[tail++] = j; }
                 }
             }
-            if (tail < im->blob[b].area && (sy / tail - top) / (bot - top + 1) > im->blob[b].y)
+            double at = (sy / tail - top) / (bot - top + 1);
+            if (tail < im->blob[b].area && (im->blob[b].y >= 0 ? at > im->blob[b].y : at < -im->blob[b].y))
                 for (int k = 0; k < tail; k++) seg[q[k]] = (uint8_t)im->blob[b].small;
         }
     }

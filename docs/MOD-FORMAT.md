@@ -148,7 +148,7 @@ New in this loader's rules, for flat-coloured art (blocks with `cel` or `sheet`;
 | `tone ID #rrggbb [tol]`, `base ID #rrggbb` | a tone a region is painted in; the tone that lands on the chosen colour |
 | `cel R` | pixels that are no tone are edges: a mix of the two tones within R pixels that explain them best |
 | `sheet CHR FRAME` | a character's packed 8×8 tile sheet, worked on frame by frame through `formdata.bin`; rects are in frame pixels |
-| `blob BIG SMALL AREA Y` | small patches of BIG low on the figure are SMALL |
+| `blob BIG SMALL AREA Y` | small patches of BIG below Y of the figure's height (negative: above) are SMALL |
 | `thin ID #rrggbb NEAR`, `line #rrggbb` | tones that only exist inside edges: a region's, or an outline that stays |
 | `shade x0 y0 x1 y1`, `tint #rrggbb`, `whole ID`, `like GLOB` | under a translucent shadow; painted under coloured light; everything is ID; an earlier block's tones |
 

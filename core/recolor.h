@@ -31,7 +31,7 @@
 //                                  the unlit tone)
 //     whole ID                     every pixel is that region (additive glows).  Implies cel
 //     blob BIG SMALL AREA Y        a connected patch of BIG under AREA pixels whose middle lies below Y (0..1) of the
-//                                  figure's height is SMALL (two parts painted with the same tones)
+//                                  figure's height (Y < 0: above -Y) is SMALL (two parts painted with the same tones)
 // A "plan" is the segmentation of one picture, kept so that a colour change costs only rr_plan_apply.
 #ifndef CML_RECOLOR_H
 #define CML_RECOLOR_H
