@@ -72,8 +72,8 @@ def nix_path(shell_var):
 def cargo(*cmd, **embed):
     # panic messages carry source paths: none of this machine's
     home = os.path.expanduser("~")
-    embed["RUSTFLAGS"] = " ".join([os.environ.get("RUSTFLAGS", ""), f"--remap-path-prefix={home}/.cargo/registry/src=crates",
-                                   f"--remap-path-prefix={os.path.realpath(ROOT)}=.", f"--remap-path-prefix={ROOT}=."]).strip()
+    embed["CML_RUSTFLAGS"] = " ".join([f"--remap-path-prefix={home}/.cargo/registry/src=crates",
+                                   f"--remap-path-prefix={os.path.realpath(ROOT)}=.", f"--remap-path-prefix={ROOT}=."])   # flake.nix hands them on
     sh("nix", "develop", ".#launcher", "--command", "cargo", *cmd, "--manifest-path", "launcher/Cargo.toml",
        "-p", "cml-gui", "--release", env=dict(os.environ, **embed))
 

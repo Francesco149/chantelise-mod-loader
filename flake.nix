@@ -42,11 +42,12 @@
         # Linux (portable: glibc 2.28, plain /lib64 interpreter — SteamOS and older distros):
         # nix develop .#launcher --command cargo zigbuild --manifest-path launcher/Cargo.toml -p cml-gui --release --target x86_64-unknown-linux-gnu.2.28
         devShells.launcher = pkgs.mkShell {
-          name = "recettear-launcher-dev";
+          name = "chantelise-launcher-dev";
           packages = [ rustToolchain mingwW64.gcc pkgs.git pkgs.cargo-zigbuild pkgs.zig ];
           shellHook = ''
             export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
-            export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-L native=${mingwPthreads}/lib"
+            export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-L native=${mingwPthreads}/lib $CML_RUSTFLAGS"
+            export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$CML_RUSTFLAGS"   # tools/release.py: no paths of this machine in the binaries
           '';
         };
       });
