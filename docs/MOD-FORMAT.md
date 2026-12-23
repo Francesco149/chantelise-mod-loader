@@ -94,11 +94,12 @@ a row for each setting that is not `hidden` (`label`, `description` or `help`), 
 `get set schema presets preset apply_preset on_change` as in Recettear's loader.
 
 ### Toasts
-`toast(text [, { ticks = 210, x = 320, y = 60, id, anchor, style }])`: a line in a small window, over any scene, that fades by itself. A new one pushes older ones down; the same `id` replaces the one that is still
+`toast(text [, { ticks = 210, x = 320, y = 92, id, anchor, style }])`: a line in a small window, over any scene, that fades by itself. The newest stands at `y`, older ones of the same place below it; the same `id` replaces the one that is still
 up. With `style`, or with a list of `{ text, style }` parts, it is drawn as painted labels without the window.
 
 ### Drawing
 `on_draw(fn, where)`: `fn()` is called once per drawn game frame, after that part of the picture, with the 2D states set. `off_draw(fn)` removes it; one that raises is removed and logged.
+Nothing is called while a loader thread runs (`mod.game.scene.loading()`); toasts wait.
 
 | `where` | after |
 |---|---|

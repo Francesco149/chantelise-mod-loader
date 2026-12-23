@@ -774,7 +774,8 @@ function N.on_draw(fn, where)
     if s >= 0x45a180 and s < 0x45a840 then                       -- frame_draw's own calls: once a frame
       n = n + 1
       hook.callsite(s, { post = function()
-        if #list == 0 then return end
+        -- a loader thread uses the device and the game's C runtime, neither locked: no letter may be made meanwhile
+        if #list == 0 or i32(0x9dc0fdc) ~= 0 or i32(0x9dc0fe8) ~= 0 then return end
         STATES()
         local i = 1
         while list[i] do
@@ -796,20 +797,22 @@ end
 function N.anchored(side, fn, ...) with_anchor(side, fn, ...) end
 
 -- ── toasts ──
--- toast(text | parts [, { ticks = 210, x = 320, y = 60, id, style, gap = 14, anchor }]): a line that fades by itself, over any
+-- toast(text | parts [, { ticks = 210, x = 320, y = 92, id, style, gap = 14, anchor }]): a line that fades by itself, over any
 -- scene.  Text in the game's glyphs in a small window; with `style` (or parts = { { text, style }, … }) painted labels
 -- instead.  The newest stands at y, older ones move down; a toast with the `id` of a live one takes its place.
 local toasts, toast_installed = {}, false
 local function toast_draw()
   local now = frame()
-  local y
+  local ys = {}                                              -- each place has its own stack
   for i = #toasts, 1, -1 do
     local t = toasts[i]
-    t.born = t.born or now
-    local age = now - t.born
+    t.age = t.age + max(0, min(3, now - (t.seen or now)))      -- stands still while a loader runs
+    t.seen = now
+    local age = t.age
     if age > t.ticks then table.remove(toasts, i)
     else
-      y = y or t.y
+      local place = t.x * 1000 + t.y
+      local y = ys[place] or t.y
       local a = max(0, min(1, (age + 1) / 8, (t.ticks - age) / 20))
       local al = lshift(floor(a * 255 + 0.5), 24)
       local dy = (1 - min(1, (age + 1) / 8)) * -12
@@ -832,12 +835,13 @@ local function toast_draw()
           y = y + max(h, 42) + 2
         end
       end)
+      ys[place] = y
     end
   end
 end
 function N.toast(text, o)
   o = o or {}
-  local t = { ticks = o.ticks or 210, x = o.x or 320, y = o.y or 60, gap = o.gap or 14, id = o.id, anchor = o.anchor }
+  local t = { ticks = o.ticks or 210, x = o.x or 320, y = o.y or 92, gap = o.gap or 14, id = o.id, anchor = o.anchor, age = 0 }
   if type(text) == 'table' then
     t.parts = {}
     local plain = {}

@@ -1,0 +1,4 @@
+# 2D draw scratch: differs when one side draws more (a mod's texts), never read by the game's logic
+09e6d824-09e6db40   the glyph cache's textures (200)
+09e6e038-09e6f614   the glyph cache's records: 200 × 28 bytes (width, advance, texture number, letter, used, age)
+00539d88-0057c988   the quad batch (quads.c): 32 bytes a vertex, emptied by every quad_flush()

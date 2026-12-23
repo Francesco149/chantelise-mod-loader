@@ -544,7 +544,7 @@ def read_dump(path):
     import struct
     b = open(path, "rb").read()
     magic, ver, frame, lo, hi = struct.unpack_from("<5I", b, 0)
-    if magic != 0x444C4D52:
+    if magic != 0x444C4D43:
         die(f"{path}: not an CMLD dump")
     if ver >= 2:
         npages, o = struct.unpack_from("<I", b, 20)[0], 24
@@ -627,6 +627,7 @@ def cmd_diffdump(a):
         print(f"  {lo:08x}..{hi + 4:08x} {n:6d} dw   e.g. {ex[1]:08x} vs {ex[2]:08x}")
 
 
+DET = os.environ.get("CML_DET", "det")   # the run name of `det`: one per agent
 VOLATILE = os.path.join(ROOT, "tests", "lockstep", "volatile.txt")
 ENV_D3D = os.path.join(ROOT, "tests", "lockstep", "env-d3d.txt")
 ENV_SIZE = os.path.join(ROOT, "tests", "lockstep", "env-size.txt")
@@ -647,7 +648,7 @@ def wait_result(m, timeout):
 
 def det_reuse(tag):
     """the kept dump + log of an earlier det side (det-out/<tag>.{rmld,log})"""
-    keep = os.path.join(RUNS, "det-out")
+    keep = os.path.join(RUNS, DET + "-out")
     log = open(os.path.join(keep, f"{tag}.log"), errors="replace").read().splitlines()
     res = next((dict(kv.split("=", 1) for kv in l.split()[1:]) for l in log if l.startswith("RESULT ")), {})
     return res, [l for l in log if l.startswith("hash f")], os.path.join(keep, f"{tag}.cmld")
@@ -672,7 +673,7 @@ def det_run(name, a, mods, save, cfg=None):
     while not os.path.exists(dump) and time.time() - t0 < 30:
         time.sleep(0.2)
     cmd_down(argparse.Namespace(run=name, all=False))
-    keep = os.path.join(RUNS, "det-out")
+    keep = os.path.join(RUNS, DET + "-out")
     os.makedirs(keep, exist_ok=True)
     kept = os.path.join(keep, f"{a.tag}.cmld")
     shutil.move(dump, kept)
@@ -692,7 +693,7 @@ def cmd_det(a):
         sides = [("cal1", a.base or "", a.cfg_a), ("cal2", a.base or "", a.cfg_a)]
     out = {}
     for tag, mods, cfg in sides:
-        name = "det"            # one run dir for both sides: the game keeps its path in memory
+        name = DET              # one run dir for both sides: the game keeps its path in memory
         a.tag = tag
         print(f"{name}: mods={mods or '-'} cfg={' '.join((a.cfg or []) + (cfg or [])) or '-'} movie={a.movie or '-'} "
               f"save={save} end_at={a.end_at} ...", flush=True)
@@ -711,7 +712,7 @@ def cmd_det(a):
     if a.calibrate:
         new = vol | {x[0] for x in d}
         for f in a.also_dump:
-            pa, pb = (os.path.join(RUNS, "det-out", f"{t}_f{f}.cmld") for t, _, _ in sides)
+            pa, pb = (os.path.join(RUNS, DET + "-out", f"{t}_f{f}.cmld") for t, _, _ in sides)
             if os.path.exists(pa) and os.path.exists(pb):
                 new |= {x[0] for x in diff_dumps(pa, pb, vol)}
         os.makedirs(os.path.dirname(VOLATILE), exist_ok=True)
@@ -726,7 +727,7 @@ def cmd_det(a):
         return
     first = next((x for x, y in zip(ha, hb) if x != y), None)
     for f in a.also_dump:
-        pa, pb = (os.path.join(RUNS, "det-out", f"{t}_f{f}.cmld") for t, _, _ in sides)
+        pa, pb = (os.path.join(RUNS, DET + "-out", f"{t}_f{f}.cmld") for t, _, _ in sides)
         if os.path.exists(pa) and os.path.exists(pb):
             dd = diff_dumps(pa, pb, vol)
             print(f"  f{f}: {len(dd)} dword diff(s)")

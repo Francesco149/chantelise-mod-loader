@@ -27,6 +27,14 @@ local co = coroutine.create(function()
   check('starts on the game page', st().host == 'title' and st().page == 0 and not st().header)
   local music = I(0x9c5a94c)
   press(P.L); check('the game page edits its value', I(0x9c5a94c) == music - 1); press(P.R)
+  local function sum()                                   -- both copies of the three saves, the options
+    local h = 0
+    for _, r in ipairs{ { 0x9c3c368, 3 * 17068 }, { 0x9c4e140, 3 * 17068 }, { 0x9c5a940, 0x40 } } do
+      for a = r[1], r[1] + r[2] - 4, 4 do h = (h * 33 + m.read_u32(a)) % 4294967291 end
+    end
+    return h
+  end
+  local before = sum()
   press(P.D, 2)
   hold(P.U, 60)
   check('a held Up stops at the first row', not st().header and I(0x9e9f210) == 0)
@@ -74,6 +82,7 @@ local co = coroutine.create(function()
   press(P.L); press(P.D)
   press(P.B)
   check('Button 2 closes Options', wait(function() return I(0x9e9f204) == 0 end, 60) and v.closed == 2, 'closed ' .. v.closed)
+  check('saves and options as before the page was used', sum() == before)
   frames(20); press(P.A)
   wait(function() return I(0x9e9f208) == 3 and I(0x9e9f204) == 10 end); frames(5)
   check('opens on the game page again', st().page == 0 and not st().header)
