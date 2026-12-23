@@ -19,7 +19,7 @@ from `../recettear-mod-loader` (same EGS engine family); siblings: `../sotes-mod
 - LOOK at a picture (`tools/cml shot`) before calling visual work done.
 - Runs: `tools/cml up R …` (wine, own prefix, silent); stop only your own (`tools/cml down R`), at most 2 at once per agent.
 - Several agents: a git worktree each (`/mnt/ephemeral/chantelise-mod-loader/wt/NAME`, branch NAME), rebased and fast-forwarded into `master`.
-- Terse prose. Commit in logical units on master. Not published yet: push / release only on the owner's word.
+- Terse prose. Commit in logical units on master. Published since 2026-12-24 (0.1.0): push / release only on the owner's word.
 - Steam Deck: `docs/STEAMDECK.md` + `tools/deck/deck` (`deck shot` first: the owner may be using it).
 
 ## Commands
