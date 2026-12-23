@@ -9,3 +9,8 @@
 09dc0f80
 09e6f65c
 09ea0148
+# the pause menu's list: one row more while a mod has a page there (guide), so also another place in it
+09e6f6f8
+09e88740-09e88760
+# "TOTAL …": the game prints its count of textures into this text each load; a recoloured or added picture counts
+09dbf21c-09dbf228

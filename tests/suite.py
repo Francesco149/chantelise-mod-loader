@@ -14,6 +14,7 @@ T = {
     "ui_display": dict(mods="display", save=SAVE, cfg=WIDE),
     "wardrobe": dict(mods="wardrobe", save="aa25900b", cfg=WIDE),
     "camera": dict(mods="modern-camera", movie="leg-16-palace", cut=1200, cfg=[]),
+    "camera_lock": dict(mods="modern-camera", save=SAVE, cfg=[]),
     "guide": dict(mods="guide", save="17667fb639ba7290", cfg=WIDE + ["keepactive=1"]),
     "qol_play": dict(mods="qol", save=SAVE, cfg=WIDE),
     "qol_save": dict(mods="qol", save=SAVE, cfg=[], modcfg=["qol.autosave=true", "qol.damage=50", "qol.coins=2"]),
@@ -61,7 +62,7 @@ def main():
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name:12} {m.group(1) if m else '-'} / {int(m.group(1)) + int(m.group(2)) if m else '-'}   {time.time() - t0:.0f} s", flush=True)
         for l in out.splitlines():
-            if l.startswith("FAIL") or (not m): print("     " + l[:300])
+            if l.startswith(("FAIL", "SKIP")) or (not m): print("     " + l[:300])
         for l in errs[:6]: print("     log: " + l[:300])
     sys.exit(1 if bad else 0)
 

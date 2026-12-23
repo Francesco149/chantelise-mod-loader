@@ -648,6 +648,8 @@ def wait_result(m, timeout):
         for line in read_log(m["dir"]).splitlines():
             if line.startswith("RESULT "):
                 return dict(kv.split("=", 1) for kv in line.split()[1:])
+        if "[crash] exception" in read_log(m["dir"]):
+            die(f"{m['run']}: the game crashed before RESULT — cml log {m['run']}", 2)
         if not alive(m["game_pid"]):
             die(f"{m['run']}: game exited before RESULT — cml log {m['run']}", 2)
         time.sleep(0.5)
