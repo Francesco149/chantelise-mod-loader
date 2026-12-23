@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chantelise Mod Loader: widescreen, modern camera, treasure guide, wardrobe, Steam Deck</title>
+<meta name="description" content="Free, open-source mods for Chantelise - A Tale of Two Sisters (Steam): widescreen, high refresh rate, a modern camera, a guide to the hidden chests, a wardrobe for Elise and Chante, small comforts, and Steam Deck support.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="top">
+  <h1>Chantelise Mod Loader</h1>
+  <p class="tag">Free mods for the Steam release of <i>Chantelise - A Tale of Two Sisters</i>: a real widescreen picture, a modern camera, a guide to the
+  hidden chests, new outfits for the sisters, and a proper Steam Deck version.</p>
+  <img src="img/town-aqua.jpg" width="1280" height="800" alt="Elise and Chante in town in blue outfits, the picture filling a 16:10 screen">
+  <div class="meta">Version 0.1.0, for the English game, version 1.16 &middot; your game's exe and your saves are never changed &middot;
+    <a href="https://github.com/Francesco149/chantelise-mod-loader">loader source</a> &middot;
+    <a href="https://github.com/Francesco149/chantelise-mods">mods source</a> &middot; MIT licence</div>
+</div>
+
+<ul id="menu">
+  <li><a href="#install">Install</a></li>
+  <li><a href="#display">Widescreen</a></li>
+  <li><a href="#camera">Camera</a></li>
+  <li><a href="#guide">Treasure guide</a></li>
+  <li><a href="#qol">Quality of life</a></li>
+  <li><a href="#wardrobe">Wardrobe</a></li>
+  <li><a href="#deck">Steam Deck</a></li>
+  <li><a href="#faq">Questions</a></li>
+  <li><a href="#modding">Making mods</a></li>
+</ul>
+
+<div class="warn">
+  <b>Early days.</b> Everything on this page was tested in scripted runs of the real game on Windows, Linux and a Steam Deck. Nobody has played the whole game
+  with it yet. If something looks or feels wrong, please <a href="https://github.com/Francesco149/chantelise-mod-loader/issues">tell us</a>. Your saves stay
+  ordinary Chantelise saves, so you can always go back.
+</div>
+
+<h2 id="install">Install</h2>
+<p>You need Chantelise on Steam, installed.</p>
+<p><a class="dl" href="https://github.com/Francesco149/chantelise-mod-loader/releases/latest">Download the latest release</a></p>
+<div class="two">
+  <div class="card">
+    <h3>Windows</h3>
+    <ol>
+      <li>Download <code>chantelise-mod-loader-0.1.0.zip</code> and unzip it anywhere outside the game folder.</li>
+      <li>Run <code>chantelise-launcher.exe</code>. It is not signed, so Windows may stop it: <i>More info</i>, then <i>Run anyway</i>.</li>
+      <li>Pick the mods and press <b>Install Chantelise Mods</b>, then <b>Play</b>. After that, start the game from Steam as usual.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h3>Steam Deck and Linux</h3>
+    <ol>
+      <li>If the game has never run there, start it once from Steam.</li>
+      <li>In Desktop Mode, download <code>ChanteliseModLauncher</code>, double-click it and press <b>Install Chantelise Mods</b>.</li>
+      <li>Back in Gaming Mode, open <b>Chantelise Mods</b> in your library.</li>
+    </ol>
+  </div>
+</div>
+<p>In the game, open <b>Options</b> on the title screen or in the pause menu and press Left or Right: each mod has its own page.</p>
+
+<h2 id="display">Widescreen and high refresh rate</h2>
+<figure><img src="img/boss-wide.jpg" width="1280" height="720" loading="lazy" alt="The Volcanicrab fight in 16:9, map at the left edge, health at the right edge">
+  <figcaption>16:9: you see more at the sides, and the map and health bar sit at the real edges of the screen.</figcaption></figure>
+<ul>
+  <li><b>Any screen shape</b>: 16:9, 16:10, 21:9. Nothing is stretched, not even shops, dialogues and the world map.</li>
+  <li><b>Smooth on fast screens</b>: up to your screen's refresh rate, while the game itself keeps its own speed.</li>
+  <li><b>Full screen that works</b>: the game's own full screen mode crashes on many of today's PCs. This one doesn't, and there is a borderless window too.</li>
+  <li><b>Change it while you play</b>: resolution, render scale, HUD position, fog, frame counter.</li>
+</ul>
+<div class="two">
+  <figure><img src="img/shop-wide.jpg" width="960" height="540" loading="lazy" alt="Aira's shop in 16:9"><figcaption>Aira's shop. The bar under the list shows how many you have and the next price.</figcaption></figure>
+  <figure><img src="img/page-display.jpg" width="960" height="540" loading="lazy" alt="The Display Settings page on the title screen"><figcaption>The settings are pages in the game's own Options.</figcaption></figure>
+</div>
+
+<h2 id="camera">Modern camera</h2>
+<div class="two">
+  <div>
+    <p>The game turns its camera at one fixed speed and looks at walls when Elise stands behind them. Here the <b>right stick</b> and the <b>mouse</b> turn and
+    tilt it freely, and it moves closer when a wall is in the way.</p>
+    <ul>
+      <li>Mouse: wheel for the distance, left button attacks, right locks on, middle casts.</li>
+      <li>If you like: W A S D, field of view, a camera that follows her, the triggers for lock-on and magic, a better choice of target.</li>
+      <li>The preset <b>Stock</b> is the game's own camera.</li>
+    </ul>
+    <p>The loader also cures the camera that spins without end with DualShock-type pads, and you can plug a pad in while playing.</p>
+  </div>
+  <figure><img src="img/page-camera.jpg" width="960" height="540" loading="lazy" alt="The Camera page in the pause menu"><figcaption>The Camera page in the pause menu.</figcaption></figure>
+</div>
+
+<h2 id="guide">Treasure guide</h2>
+<p>Forty stages hide a chest, and each one has its own riddle. A small mark by the map shows whether this stage's chest is still out there. Press <kbd>H</kbd>, or
+<kbd>View</kbd> on a pad: first you get a nudge, and only if you ask again, the answer, with a live count of what the game is waiting for.</p>
+<div class="two">
+  <figure><img src="img/guide-hint.jpg" width="960" height="540" loading="lazy" alt="A hint panel under the map"><figcaption>The first press only nudges.</figcaption></figure>
+  <figure><img src="img/guide-page.jpg" width="960" height="540" loading="lazy" alt="The Guide page in the pause menu"><figcaption>The Guide page: every area, its chests, your best times, and where the story goes next.</figcaption></figure>
+</div>
+<p>Would you rather find them all yourself? Set the hints to <i>Nudge Only</i> or <i>Off</i>.</p>
+
+<h2 id="qol">Quality of life</h2>
+<div class="two">
+  <figure><img src="img/retry.jpg" width="960" height="540" loading="lazy" alt="Game Over with the question: Try this area again?"><figcaption>After a defeat you can try the same area again instead of walking back from town.</figcaption></figure>
+  <figure><img src="img/spell.jpg" width="960" height="540" loading="lazy" alt="The name of the loaded spell above the stones"><figcaption>The spell you are loading has a name, and the enemy you lock on to shows its health.</figcaption></figure>
+  <figure><img src="img/last-enemies.jpg" width="960" height="540" loading="lazy" alt="An arrow at the screen's edge points to the last enemy"><figcaption>One enemy left somewhere? An arrow points to it.</figcaption></figure>
+  <figure><img src="img/lesson.jpg" width="854" height="480" loading="lazy" alt="The fairy says: Press A to swing your sword!"><figcaption>The lessons name the buttons you really have.</figcaption></figure>
+</div>
+<ul>
+  <li>The low health alarm beeps a few times and then stops. Your last ten saves are kept as backups.</li>
+  <li><b>Off until you want them:</b> automatic pick-up, a button that changes the order of your stones, autosave, a boss health bar.</li>
+  <li><b>An Assist page, also off:</b> less damage, more coins, prices that don't double.</li>
+  <li>The preset <b>Stock</b> switches all of it off.</li>
+</ul>
+
+<h2 id="wardrobe">Wardrobe</h2>
+<div class="two">
+  <figure><img src="img/outfits.jpg" width="1096" height="1096" loading="lazy" alt="Eight of the outfits and the original, in town"><figcaption>The original and eight of the nine outfits. The ninth swaps the sisters' colours.</figcaption></figure>
+  <div>
+    <figure><img src="img/dialogue-sakura.jpg" width="960" height="720" loading="lazy" alt="Elise and Chante in the Sakura outfit in a dialogue"><figcaption>Sakura, in a dialogue.</figcaption></figure>
+    <p>Pick an outfit for both, or a colour of your own for hair, eyes, dress, ribbons, boots, Chante's wings and more. The sisters wear it in the field, in dialogues
+    and in the pause menu.</p>
+    <p>The colours are changed in memory while your own copy of the game loads. No picture of the game is in the download.</p>
+  </div>
+</div>
+
+<h2 id="deck">Steam Deck</h2>
+<div class="two">
+  <figure><img src="img/deck-before.jpg" width="960" height="600" loading="lazy" alt="The unmodded game on the Deck: slightly squashed, black at both sides"><figcaption>Without mods.</figcaption></figure>
+  <figure><img src="img/deck-after.jpg" width="960" height="600" loading="lazy" alt="The same place with the mod loader, filling the Deck's screen"><figcaption>With the loader.</figcaption></figure>
+</div>
+<div class="scroll"><table>
+  <tr><th></th><th>without</th><th>with the loader</th></tr>
+  <tr><td>Speed at 40 or 50 Hz, or with a 30 fps limit</td><td>slow motion</td><td>full speed</td></tr>
+  <tr><td>Chip power in town</td><td>8.6 W</td><td>4.1 W</td></tr>
+  <tr><td>Music</td><td>silent every second pass</td><td>loops</td></tr>
+  <tr><td>Opening movie</td><td>sound only, the title stands still</td><td>plays, and a button skips it</td></tr>
+  <tr><td>Picture</td><td>squashed, black sides</td><td>fills the screen</td></tr>
+</table></div>
+<p>Measured on an LCD Deck with Proton 11.0, plugged in. For the longest battery, set the TDP limit in Quick Access to 3 W: town, forest and mines kept full speed.
+<a href="https://github.com/Francesco149/chantelise-mod-loader/blob/master/docs/STEAMDECK.md">All the numbers</a>.</p>
+<figure><img src="img/deck-launcher.jpg" width="960" height="600" loading="lazy" alt="The Chantelise Mods screen in Gaming Mode"><figcaption><b>Chantelise Mods</b> in Gaming Mode: play with or without mods, switch them, update, uninstall.</figcaption></figure>
+
+<h2 id="faq">Questions</h2>
+<h3>Are my saves safe?</h3>
+<p>They stay ordinary Chantelise saves that the unmodded game loads. The Quality of Life mod also keeps your last ten as backups in the folder <code>cml_saves</code>.</p>
+<h3>Something broke. How do I play without mods?</h3>
+<p>If a start failed, the next one asks you. On the Deck choose <i>Play stock</i>, or hold L1 while the game starts. The file <code>cml.log</code> in the game folder says
+what happened; please add it when you <a href="https://github.com/Francesco149/chantelise-mod-loader/issues">report a problem</a>.</p>
+<h3>How do I remove it?</h3>
+<p>The launcher's <i>Uninstall</i> leaves the game folder as Steam installed it. Your saves stay.</p>
+<h3>Does it change the game's difficulty?</h3>
+<p>Not unless you ask it to: everything that makes the game easier is on the Assist page and starts switched off.</p>
+
+<h2 id="modding">Making mods</h2>
+<p>A mod is a folder with a <code>mod.toml</code> and a Lua script, or a native DLL. The loader gives it the game's state by name, hooks, files, input and pages in the
+game's own menus, and switches a mod off when it fails instead of letting the game crash. Start with the
+<a href="https://github.com/Francesco149/chantelise-mod-loader/blob/master/docs/MOD-FORMAT.md">format and API</a> and the
+<a href="https://github.com/Francesco149/chantelise-mod-loader/tree/master/examples">examples</a>.</p>
+
+<div id="foot">Free and open source, MIT licence. Not affiliated with EasyGameStation or Carpe Fulgur. The screenshots show the game running with these mods.<br>
+See also: <a href="https://francesco149.github.io/recettear-mod-loader/">mods for Recettear</a>,
+<a href="https://francesco149.github.io/sotes-mod-loader/">mods for Fortune Summoners</a>,
+<a href="https://github.com/Francesco149/chantelise-foss">an open reimplementation of Chantelise's engine</a>.</div>
+
+</body>
+</html>
