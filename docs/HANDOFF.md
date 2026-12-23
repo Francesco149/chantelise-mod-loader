@@ -10,7 +10,7 @@
 ## Pieces (one agent each; owner of files)
 | piece | what | files it owns |
 |---|---|---|
-| **G** graphics | HUD table + full-screen pictures in widescreen, high refresh (interpolation incl. the skinned models' palettes), vs.1.1 shaders without d3dx9_43.dll, pacing, device reset, `cml det` masks | `core/*.c/h/cpp` (graphics, lockstep), `profiles/`, `tests/lockstep`, `tests/lua/{gfx,wide,interp}*` |
+| **G** graphics | **done** (2026-12-23), `docs/GRAPHICS.md`: HUD table and full-screen pictures in widescreen, high refresh with skinned palettes, vs.1.1 shaders without d3dx9_43.dll, live settings, `cml det` masks. Not seen in play: fishing gauge, the staff roll's last band, real exclusive mode | `core/*.c/h/cpp` (graphics, lockstep), `profiles/`, `tests/lockstep`, `tests/lua/{gfx,wide,interp}*` |
 | **U** UI | **done** (2026-12-23). `mod.ui.native`: mod pages in the title's and the pause menu's Options, title line, toasts, `on_draw`, `mod.config` pages; mod `display` | `core/lua/ui.lua`, `core/lua/config.lua`, `core/label.c`, `tests/lua/ui*`, `tests/mods/ui_demo`; [M] `mods/display` |
 | **C** camera | `mod.game.camera`, `mod.game.heroine`, input (mouse, right stick, raw); mod `modern-camera` | `core/lua/game.lua`, `core/input.c/h`, `tests/lua/camera*`; [M] `mods/modern-camera` |
 | **W** wardrobe | **done** (2026-12-23), first-load times on the Deck still to be measured. Recolour Elise and Chante by region; mod `wardrobe` | `core/recolor.c/h`, `core/imgfile.c`; [M] `mods/wardrobe`, `tools/wardrobe` |
@@ -40,6 +40,9 @@ a real DualShock and a real mouse by hand.
 - Camera: "Lock-on Picks: Nearest", "Turn to the Target: Fast" never tested; a run into a corner compared with stock; wall rays (4 a frame, 28 us per
   1,300 triangles on maximus) timed on the Deck in the largest map.
 - Wardrobe: first-load times on the Deck (`cml.log`, `[assets] recolor`); the chapter 3 and sleeping pictures seen in the game.
+- Graphics: title, event, shop, church and 21:9 shots again on the final build; the church's speech box against retail 4:3 (the priest stands over its right half);
+  fishing gauge, staff roll's last band; real exclusive mode on Windows; a warp chain stops at a full texture table after ~13 places, also stock: say so in the docs.
+- `docs/DESIGN.md` brought up to what G, C, W, Q built.
 - UI: the pause menu's option pages at 16:10 / 16:9; the wide frame's corner touches "Play Time"; a nine-row pause list (Practice Mode).
 - [M] `tools/registry/notes.json` (versions, notes, `_default` = the mods a first setup turns on) -> `registry.json`; authors the same in every `mod.toml`.
 - A save made with all mods on loads in the vanilla exe. Windows: `tools/win_install.py`, `win_launcher.py`, `win_steam.py` ported, not yet run.
