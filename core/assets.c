@@ -130,7 +130,7 @@ int *assets_slot(const char *path) {
 #define NPLAN 40
 #define PLAN_BYTES (16u << 20)
 typedef struct { char path[88]; size_t n; uint32_t sum; rr_plan *plan; unsigned used; } plan_t;
-typedef struct { char id[48]; rr_rules *rules; rr_target t[RR_MAX_REGIONS]; plan_t plan[NPLAN]; } rset_t;
+typedef struct { char id[48]; rr_rules *rules; rr_target t[RR_MAX_REGIONS]; plan_t plan[NPLAN]; char *text; } rset_t;
 static rset_t g_sets[NSETS];
 static unsigned g_transforms, g_transform_ms, g_plans, g_plan_clock;
 static size_t g_plan_bytes;
@@ -160,24 +160,8 @@ static const uint8_t *formdata(size_t *n) {
     *n = (size_t)((const uint8_t *)m.BaseAddress + m.RegionSize - f);
     return f;
 }
-// caller holds g_cs
-static const rr_plan *plan_get(rset_t *q, int im, const char *path, const uint8_t *file, size_t n, const uint8_t *rgba, int w, int h, int *made) {
-    uint32_t sum = sum32(file, n);
-    plan_t *slot = NULL;
-    *made = 0;
-    for (int i = 0; i < NPLAN; i++) {
-        plan_t *p = &q->plan[i];
-        if (p->plan && !strcmp(p->path, path)) {
-            if (p->n == n && p->sum == sum) { p->used = ++g_plan_clock; return p->plan; }
-            plan_drop(p);
-        }
-        if (!slot || (slot->plan && (!p->plan || p->used < slot->used))) slot = p;
-    }
-    size_t nf;
-    const uint8_t *form = formdata(&nf);
-    rr_plan *pl = rr_plan_make(q->rules, im, rgba, w, h, form, nf);
-    if (!pl) return NULL;
-    *made = 1;
+// caller holds g_cs: keeps pl (its now), the oldest others go over the budget
+static void plan_put(plan_t *slot, const char *path, size_t n, uint32_t sum, rr_plan *pl) {
     plan_drop(slot);
     snprintf(slot->path, sizeof slot->path, "%s", path);
     slot->n = n; slot->sum = sum; slot->plan = pl; slot->used = ++g_plan_clock;
@@ -191,6 +175,28 @@ static const rr_plan *plan_get(rset_t *q, int im, const char *path, const uint8_
         if (!old) break;
         plan_drop(old);
     }
+}
+static plan_t *plan_slot(rset_t *q, const char *path) {      // that picture's place, or the one to give up for it
+    plan_t *slot = NULL;
+    for (int i = 0; i < NPLAN; i++) {
+        plan_t *p = &q->plan[i];
+        if (p->plan && !strcmp(p->path, path)) return p;
+        if (!slot || (slot->plan && (!p->plan || p->used < slot->used))) slot = p;
+    }
+    return slot;
+}
+// caller holds g_cs
+static const rr_plan *plan_get(rset_t *q, int im, const char *path, const uint8_t *file, size_t n, const uint8_t *rgba, int w, int h, int *made) {
+    uint32_t sum = sum32(file, n);
+    plan_t *slot = plan_slot(q, path);
+    *made = 0;
+    if (slot->plan && !strcmp(slot->path, path) && slot->n == n && slot->sum == sum) { slot->used = ++g_plan_clock; return slot->plan; }
+    size_t nf;
+    const uint8_t *form = formdata(&nf);
+    rr_plan *pl = rr_plan_make(q->rules, im, rgba, w, h, form, nf);
+    if (!pl) return NULL;
+    *made = 1;
+    plan_put(slot, path, n, sum, pl);
     return pl;
 }
 
@@ -469,9 +475,11 @@ static int l_recolor(lua_State *L) {
     if (!q) { LeaveCriticalSection(&g_cs); rr_free(r); lua_pushnil(L); lua_pushstring(L, "too many recolour sets"); return 2; }
     for (int i = 0; i < NPLAN; i++) plan_drop(&q->plan[i]);
     rr_free(q->rules);
+    free(q->text);
     memset(q, 0, sizeof *q);
     snprintf(q->id, sizeof q->id, "%s", id);
     q->rules = r;
+    q->text = _strdup(text);
     LeaveCriticalSection(&g_cs);
     push_regions(L, r);
     lua_newtable(L);
@@ -668,27 +676,81 @@ static int l_replace(lua_State *L) {
     lua_pushboolean(L, 1);
     return 1;
 }
-// mod.assets.extract(path) → bytes | nil, err: a game file as retail reads it (the loose file beside the exe first, then
-// the archives: bmpdata.bin, lnkdatas.bin).  Main thread.
-static int l_extract(lua_State *L) {
-    const char *path = luaL_checkstring(L, 1);
+// a game file as retail reads it (the loose file beside the exe first, then the archives: bmpdata.bin, lnkdatas.bin); malloc'd.
+// Main thread, not while retail loads.
+static uint8_t *file_bytes(const char *path, size_t *n) {
     FILE *f = fopen(path, "rb");
     if (f) {
         fseek(f, 0, SEEK_END);
         long sz = ftell(f);
         fseek(f, 0, SEEK_SET);
-        char *b = sz > 0 && sz < (256 << 20) ? malloc((size_t)sz) : NULL;
-        if (b && fread(b, 1, (size_t)sz, f) == (size_t)sz) { fclose(f); lua_pushlstring(L, b, (size_t)sz); free(b); return 1; }
+        uint8_t *b = sz > 0 && sz < (256 << 20) ? malloc((size_t)sz) : NULL;
+        if (b && fread(b, 1, (size_t)sz, f) == (size_t)sz) { fclose(f); *n = (size_t)sz; return b; }
         fclose(f); free(b);
     }
     // the archive has no "how big" call: the engine itself reads model textures into 8 MB; no entry comes near this
-    const int n = 32 << 20;
-    char *b = malloc((size_t)n);
-    if (!b) { lua_pushnil(L); lua_pushliteral(L, "out of memory"); return 2; }
+    const int cap = 32 << 20;
+    uint8_t *b = malloc((size_t)cap);
+    if (!b) return NULL;
     int got = ((int (__cdecl *)(const char *, void *))EN_ARCHIVE_READ)(path, b);
-    if (got <= 0) { free(b); lua_pushnil(L); lua_pushliteral(L, "not in the game's files"); return 2; }
-    lua_pushlstring(L, b, (size_t)(got < n ? got : n));
+    if (got <= 0) { free(b); return NULL; }
+    *n = (size_t)(got < cap ? got : cap);
+    uint8_t *s = realloc(b, *n);
+    return s ? s : b;
+}
+// mod.assets.extract(path) → bytes | nil, err: a game file.  Main thread.
+static int l_extract(lua_State *L) {
+    size_t n = 0;
+    uint8_t *b = file_bytes(luaL_checkstring(L, 1), &n);
+    if (!b) { lua_pushnil(L); lua_pushliteral(L, "not in the game's files"); return 2; }
+    lua_pushlstring(L, (const char *)b, n);
     free(b);
+    return 1;
+}
+// mod.assets.recolor_prepare(id, path) → true | false: find a picture's regions now, on a thread of its own, so that its load
+// later costs only the colouring.  The file is read here (main thread); the thread works on copies, rules included.
+typedef struct { char id[48], path[88]; char *text; uint8_t *file; size_t n; } prep_t;
+static DWORD WINAPI prepare_thread(void *u) {
+    prep_t *j = u;
+    char err[200];
+    int w, h, kind;
+    rr_rules *r = rr_parse(j->text, err, sizeof err);
+    uint8_t *px = r ? img_decode(j->file, j->n, &w, &h, &kind) : NULL;
+    int im = r ? rr_match(r, j->path) : -1;
+    size_t nf;
+    const uint8_t *form = formdata(&nf);
+    double t0 = now_ms();
+    rr_plan *pl = px && im >= 0 ? rr_plan_make(r, im, px, w, h, form, nf) : NULL;
+    double t1 = now_ms();
+    if (pl) {
+        EnterCriticalSection(&g_cs);
+        rset_t *q = NULL;
+        for (int s = 0; s < NSETS; s++) if (g_sets[s].rules && !strcmp(g_sets[s].id, j->id)) q = &g_sets[s];
+        plan_t *slot = q && q->text && !strcmp(q->text, j->text) ? plan_slot(q, j->path) : NULL;
+        if (slot && !(slot->plan && !strcmp(slot->path, j->path))) { plan_put(slot, j->path, j->n, sum32(j->file, j->n), pl); pl = NULL; }
+        LeaveCriticalSection(&g_cs);
+        ml_log("[assets] recolor %s: %s segmented beside the game in %.0f ms", j->id, j->path, t1 - t0);
+    }
+    rr_plan_free(pl); free(px); rr_free(r); free(j->text); free(j->file); free(j);
+    return 0;
+}
+static int l_recolor_prepare(lua_State *L) {
+    const char *id = luaL_checkstring(L, 1), *path = luaL_checkstring(L, 2);
+    prep_t *j = retail_loading() ? NULL : calloc(1, sizeof *j);
+    if (!j) { lua_pushboolean(L, 0); return 1; }
+    snprintf(j->id, sizeof j->id, "%s", id);
+    norm(j->path, path, sizeof j->path);
+    EnterCriticalSection(&g_cs);
+    rset_t *q = set_find(id, 0);
+    if (q && q->text) j->text = _strdup(q->text);
+    LeaveCriticalSection(&g_cs);
+    if (j->text) j->file = file_bytes(path, &j->n);
+    HANDLE t = j->file ? CreateThread(NULL, 0, prepare_thread, j, CREATE_SUSPENDED, NULL) : NULL;
+    if (!t) { free(j->text); free(j->file); free(j); lua_pushboolean(L, 0); return 1; }
+    SetThreadPriority(t, THREAD_PRIORITY_BELOW_NORMAL);
+    ResumeThread(t);
+    CloseHandle(t);
+    lua_pushboolean(L, 1);
     return 1;
 }
 // mod.assets.list([glob]) → {path…}: the resident textures' paths (UI / sprite loads and mesh textures), sorted
@@ -767,6 +829,7 @@ void assets_push_lua(lua_State *L) {
     lua_pushcfunction(L, l_path);        lua_setfield(L, -2, "path");
     lua_pushcfunction(L, l_recolor);     lua_setfield(L, -2, "recolor");
     lua_pushcfunction(L, l_recolor_set); lua_setfield(L, -2, "recolor_set");
+    lua_pushcfunction(L, l_recolor_prepare); lua_setfield(L, -2, "recolor_prepare");
     lua_pushcfunction(L, l_reload);      lua_setfield(L, -2, "reload");
     lua_pushcfunction(L, l_stats);       lua_setfield(L, -2, "stats");
     lua_pushcfunction(L, l_hash);        lua_setfield(L, -2, "hash");

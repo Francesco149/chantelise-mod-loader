@@ -76,6 +76,9 @@ $(OBJ)/ui_imgui.o: ui_imgui.cpp ui_imgui.h overlay.h lua_host.h
 # Reset without FPU_PRESERVE (openrecet quirk §138) — 16–32 ms steps, measured (S10.2).  SSE2 math ignores the x87 CW.
 $(OBJ)/interp.o: CFLAGS += -msse2 -mfpmath=sse
 $(OBJ)/pace.o: CFLAGS += -msse2 -mfpmath=sse
+# colour maths of whole pictures (half the time), and assets.c's ms
+$(OBJ)/recolor.o: CFLAGS += -msse2 -mfpmath=sse -O3 -fno-math-errno -fno-trapping-math
+$(OBJ)/assets.o: CFLAGS += -msse2 -mfpmath=sse
 # the overlay's timers too: D3D's Reset leaves x87 at 24 bits, and QPC-ms doubles then round to 16-32 ms
 $(OBJ)/overlay.o: CXXFLAGS += -msse2 -mfpmath=sse
 

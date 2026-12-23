@@ -576,9 +576,10 @@ static void cel_segment(cel_t *c, rr_plan *p, const uint8_t *px, int w, int h, u
             }
         }
         struct { uint8_t c[3], g; int d; } s[32];
-        int ns = 0, live = 0, seen = r->nline; unsigned near = 0, had = 0;
+        int ns = 0, live = 0, seen = r->nline; unsigned near = 0, had = 0; uint32_t last = 0xffu;
         for (int k = 0; k < r->nline; k++, ns++) { memcpy(s[ns].c, r->line[k], 3); s[ns].g = RR_NONE; s[ns].d = 1; }
-        float best = 1e9f; mix_t m = { 0 };
+        float best = 1e9f, fr[32], fg[32], fb[32], fd[32]; mix_t m = { 0 };
+        for (int k = 0; k < ns; k++) { fr[k] = s[k].c[0]; fg[k] = s[k].c[1]; fb[k] = s[k].c[2]; fd[k] = 12.0f; }
         for (int rad = 1; rad <= im->radius; rad++) {
             for (int dy = -rad; dy <= rad; dy++) for (int dx = -rad; dx <= rad; dx++) {
                 if (abs(dx) != rad && abs(dy) != rad) continue;
@@ -588,6 +589,9 @@ static void cel_segment(cel_t *c, rr_plan *p, const uint8_t *px, int w, int h, u
                 if (seg[j] == RR_NONE) continue;
                 near |= 1u << seg[j];
                 const uint8_t *t = px + j * 4;
+                uint32_t v = (uint32_t)t[0] << 24 | (uint32_t)t[1] << 16 | (uint32_t)t[2] << 8 | seg[j];
+                if (v == last) continue;       // mostly the same flat tone again
+                last = v;
                 int k = 0;
                 while (k < ns && !(s[k].g == seg[j] && abs(s[k].c[0] - t[0]) + abs(s[k].c[1] - t[1]) + abs(s[k].c[2] - t[2]) < 12)) k++;
                 if (k < ns || ns >= 32) continue;
@@ -600,15 +604,18 @@ static void cel_segment(cel_t *c, rr_plan *p, const uint8_t *px, int w, int h, u
                     memcpy(s[ns].c, im->thin[k].c, 3); s[ns].g = (uint8_t)im->thin[k].region; s[ns].d = 2; ns++;
                 }
             // pairs of an earlier ring were weighed there
-            for (int a = seen; a < ns; a++) for (int b = 0; b < a; b++) {
-                float ab = 0, aq = 0;
-                for (int k = 0; k < 3; k++) { float d = (float)s[a].c[k] - s[b].c[k]; ab += d * d; aq += d * ((float)q[k] - s[b].c[k]); }
-                float t = ab > 0 ? aq / ab : 1, e = 0;
-                t = t < 0 ? 0 : t > 1 ? 1 : t;
-                for (int k = 0; k < 3; k++) { float d = (float)q[k] - (s[b].c[k] + t * ((float)s[a].c[k] - s[b].c[k])); e += d * d; }
-                e += 12.0f * (s[a].d + s[b].d - 2);
-                if (e < best) {
-                    best = e; m.w = (uint8_t)(t * 255 + 0.5f); m.ra = s[a].g; m.rb = s[b].g;
+            for (int a = seen; a < ns; a++) {
+                float err[32], mix[32], ar = s[a].c[0], ag = s[a].c[1], ab = s[a].c[2], qr = q[0], qg = q[1], qb = q[2];
+                fr[a] = ar; fg[a] = ag; fb[a] = ab; fd[a] = 12.0f * (float)s[a].d;
+                for (int b = 0; b < a; b++) {                 // plain arrays: the compiler does four at a time
+                    float dr = ar - fr[b], dg = ag - fg[b], db = ab - fb[b], pr = qr - fr[b], pg = qg - fg[b], pb = qb - fb[b];
+                    float t = (dr * pr + dg * pg + db * pb) / (dr * dr + dg * dg + db * db + 1e-3f);
+                    t = t < 0 ? 0 : t; t = t > 1 ? 1 : t;
+                    pr -= t * dr; pg -= t * dg; pb -= t * db;
+                    err[b] = pr * pr + pg * pg + pb * pb + fd[b]; mix[b] = t;
+                }
+                for (int b = 0; b < a; b++) if (err[b] + fd[a] - 24.0f < best) {
+                    best = err[b] + fd[a] - 24.0f; m.w = (uint8_t)(mix[b] * 255 + 0.5f); m.ra = s[a].g; m.rb = s[b].g;
                     memcpy(m.a, s[a].c, 3); memcpy(m.b, s[b].c, 3);
                 }
             }

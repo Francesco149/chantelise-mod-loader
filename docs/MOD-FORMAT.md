@@ -130,3 +130,26 @@ With `fontmode2=1` in `chante.ini` the game uses a Windows font: `scale` has no 
 ### The title's corner
 The loader writes its version and the number of mods at the bottom left while the main menu is up; `watermark=0` in `cml_loader.cfg` turns that off.
 
+## mod.assets: recolouring ✅ (tests/lua/wardrobe.lua)
+`slot path load free replace replaced extract list hash hd` as in Recettear's loader. What a recolouring mod uses:
+
+| function | |
+|---|---|
+| `recolor(id, rules)` → regions `{{id, name}…}`, picture globs, or nil, error | a set of rules: which tones and places of which pictures make a region. Grammar: `core/recolor.h`. Never pixels |
+| `recolor_set(id, {region = "#rrggbb"})` | the colours for pictures loaded from now on; a region left out stays original; none at all = the game gets its untouched file |
+| `reload(glob)` → number | loads the pictures in memory again (after a running load, if one runs) |
+| `recolor_prepare(id, path)` → bool | finds a picture's regions on a thread beside the game, so its load later costs only the colouring. For pictures the game loads while it stands still. False while the game loads |
+| `stats()` | `{textures, transforms, transform_ms, plans, plan_bytes}`: "plans" are the regions kept between loads, at most 16 MB |
+
+New in this loader's rules, for flat-coloured art (blocks with `cel` or `sheet`; the older `seed` blocks work as before):
+
+| line | |
+|---|---|
+| `tone ID #rrggbb [tol]`, `base ID #rrggbb` | a tone a region is painted in; the tone that lands on the chosen colour |
+| `cel R` | pixels that are no tone are edges: a mix of the two tones within R pixels that explain them best |
+| `sheet CHR FRAME` | a character's packed 8×8 tile sheet, worked on frame by frame through `formdata.bin`; rects are in frame pixels |
+| `blob BIG SMALL AREA Y` | small patches of BIG low on the figure are SMALL |
+| `thin ID #rrggbb NEAR`, `line #rrggbb` | tones that only exist inside edges: a region's, or an outline that stays |
+| `shade x0 y0 x1 y1`, `tint #rrggbb`, `whole ID`, `like GLOB` | under a translucent shadow; painted under coloured light; everything is ID; an earlier block's tones |
+
+First load of a picture 10 to 150 ms, later ones 5 to 60 (`cml.log`, `[assets] recolor`). The game loads dialogue pictures on its loader thread.
