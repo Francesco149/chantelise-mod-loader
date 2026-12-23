@@ -19,6 +19,7 @@ local warp = ffi.cast('void (__cdecl *)(int, int, int)', 0x458c70)
 local event = ffi.cast('void (__cdecl *)(int, int, int)', 0x447400)
 local HP, SLOT = 0x9c48f44, 0x9c3c368
 local function heal() m.write_f32(HP, 52); m.write_i32(0x9c48f4c, 30) end
+local function skip() for _ = 1, 1500 do if m.read_i32(0x9b2728c) == 0 then return end mod.input.inject(P.A); frames(1); mod.input.inject(P.MAGIC); frames(1) end end
 local function go(map) warp(map, 0, 0); wait(function() return G.map.id() == map end); frames(20); return wait(settled, 1500) end
 local function stand(x, z) m.write_f32(0x9c48d90, x); m.write_f32(0x9c48d98, z); frames(20) end
 -- all pages of a menu with the camera's button; the first is the game's own
@@ -115,10 +116,10 @@ local co = coroutine.create(function()
   end
   if ONLY and ONLY.disguise then                              -- Chante asleep (day, night), Elma in Elise's clothes: with --modcfg wardrobe.elise_preset=Aqua ..
     if G.map.id() ~= 0 then go(0) end
-    for _, e in ipairs({ { 4, 2 }, { 5, 4 }, { 3, 4 }, { 3, 7 } }) do talk(e[1], e[2], ('13_event_%d_%d_'):format(e[1], e[2]), 5) end
+    for _, e in ipairs({ { 4, 2 }, { 5, 4 }, { 3, 4 }, { 3, 7 } }) do talk(e[1], e[2], ('13_event_%d_%d_'):format(e[1], e[2]), e[1] == 4 and 14 or 3) end
   end
   if ONLY and ONLY.fish then                                  -- the gauge as while reeling in, by her state alone
-    go(tonumber(FISH_MAP) or 42); frames(60); shot('14_water')
+    check('water', go(18)); frames(200); shot('14_water')
     m.write_i32(0x9c48ed0, 15); m.write_i32(0x9c48ed4, 0); m.write_i32(0x9c48d68, 20); m.write_f32(0x9c48d50, 45); m.write_i32(0x9c48d58, 70); frames(3); shot('14_fishing_1'); frames(10); shot('14_fishing_2')
     m.write_i32(0x9c48ed0, 0); frames(30)
   end
@@ -158,11 +159,11 @@ local co = coroutine.create(function()
       for _ = 1, 1500 do if m.read_i32(0x9b2728c) == 0 then break end mod.input.inject(P.A); frames(1); mod.input.inject(P.MAGIC); frames(1) end
       wait(settled, 600)
     end
-    check('the world map', G.scene.id() == 8); frames(120); shot('12_worldmap')
+    wait(function() return not G.scene.loading() end, 900); check('the world map', G.scene.id() == 8); frames(240); shot('12_worldmap')
     tap(P.A, 60); shot('12_worldmap_list')
   end
   if ONLY and ONLY.staff then                                 -- the staff roll, entered as the game enters a scene
-    if G.scene.id() ~= 1 then go(0) end
+    go(18); skip()
     local v = 'void (__cdecl *)(void)'
     ffi.cast(v, 0x461640)(); m.write_i32(0x9b27284, 3); ffi.cast(v, 0x458b10)(); ffi.cast('void (__cdecl *)(int, int)', 0x458790)(0, 17)
     check('the staff roll', wait(function() return not G.scene.loading() end, 600))

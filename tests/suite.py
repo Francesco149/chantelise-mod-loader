@@ -24,7 +24,8 @@ T = {
     "gfx": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),
     "wide": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),
     "apply": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),
-    "interp": dict(mods="", save="f831ca37", cfg=WIDE + ["fps=144", "vsync=off"], tap="A .*90 A .*90 A .*120"),
+    "lost_loading": dict(mods="", save="f831ca37", cfg=WIDE, tap="A .*90 A .*90"),
+    "interp": dict(mods="", save="f831ca37", cfg=["width=214", "height=120", "aspect=fill", "fps=144", "vsync=off"], tap="A .*90 A .*90"),
 }
 
 def cml(*a, timeout=600):
@@ -50,6 +51,7 @@ def main():
             if "cut" in t: rc, out = cml("wait", a.run, f"mod.frame() > {t['cut']}", "--timeout", "240", "--every", "1")
             else: rc, out = cml("wait", a.run, "mod.game.scene.id() == 0 and mod.frame() > 200", "--timeout", "120", "--every", "1")
         if rc == 0 and t.get("tap"): rc, out = cml("tap", a.run, t["tap"], "--wait")
+        if rc == 0 and t.get("tap"): rc, out = cml("wait", a.run, "mod.game.scene.id() == 1 and not mod.game.scene.loading()", "--timeout", "120", "--every", "1")
         if rc == 0: rc, out = cml("test", a.run, f"tests/lua/{name}.lua", "--timeout", "560")
         m = re.search(r"(\d+) passed, (\d+) failed", out)
         log = subprocess.run([os.path.join(ROOT, "tools", "cml"), "log", a.run, "-n", "100000"], capture_output=True, text=True).stdout

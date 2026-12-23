@@ -1,6 +1,6 @@
 -- tests/lua/interp.lua — high refresh (S10, core/interp.h) on the REAL exe, free play (no lockstep: the pump runs on
--- the real clock).  Run on `tools/cml up R --save 5816458d --cfg width=854 height=480 aspect=fill fps=144 vsync=off`, in
--- the shop (tap "A .*90 A .*90 A .*120" from the title).  Checks: present rate = fps while the game ticks at 60
+-- the real clock).  Run on `tools/cml up R --save f831ca37 --cfg width=854 height=480 aspect=fill fps=144 vsync=off`, in
+-- the field once it is loaded (tap "A .*90 A .*90" from the title).  Checks: present rate = fps while the game ticks at 60
 -- (no speed change), the shown moment steps exactly one period per present, replay at α = 1 = retail's frame byte for byte, draws matched with
 -- no lock conflicts, fps 0 ↔ N live, interpolation back after a device reset.
 TEST = { done = false, fail = 0, pass = 0, log = {} }

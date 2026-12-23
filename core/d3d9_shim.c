@@ -427,8 +427,11 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Present(IDirect3DDevice9 *T
 
 static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_TestCooperativeLevel(IDirect3DDevice9 *This) {
     WrapDev9 *d = (WrapDev9 *)This;
-    if (g_fake_lost == 2) return D3DERR_DEVICENOTRESET;
-    return IDirect3DDevice9_TestCooperativeLevel(d->real);
+    HRESULT hr = g_fake_lost == 2 ? D3DERR_DEVICENOTRESET : IDirect3DDevice9_TestCooperativeLevel(d->real);
+    // The game answers "not reset" by loading the whole scene again on this thread.  With a loader thread at work that is two loads at once in
+    // one C runtime without locks: a full texture table or a broken heap.  So the device stays "lost" until the thread is done.
+    if (hr == D3DERR_DEVICENOTRESET && (EN_I32(EN_LOADING) || EN_I32(EN_LOADING2))) return D3DERR_DEVICELOST;
+    return hr;
 }
 
 static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_Reset(IDirect3DDevice9 *This, D3DPRESENT_PARAMETERS *pp) {

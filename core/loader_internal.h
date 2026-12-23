@@ -14,9 +14,9 @@
 // The mod API version — the loader<->mod contract, MAJOR.MINOR, independent of the host version.
 // MAJOR bumps on a breaking change; MINOR on an additive one.  A mod declares what it needs in
 // mod.toml `[loader] api = "MAJ.MIN"` (absent = "1.0").  Native mods: CML_ABI_VERSION (cml_mod_api.h).
-#define CML_API_VERSION "1.26"
+#define CML_API_VERSION "1.27"
 #define CML_API_MAJOR   1
-#define CML_API_MINOR   26  // keep in step with CML_API_VERSION
+#define CML_API_MINOR   27  // keep in step with CML_API_VERSION
 
 #ifdef __cplusplus
 extern "C" {
