@@ -32,6 +32,13 @@ Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader
 4. **Quality of life**: are five beeps right for the alarm (nobody has heard it)? Die to a boss: Yes, then No. A few fights with Stone Order and Automatic Pick-Up on.
 5. **Texts and taste**: the guide's hints (nudge, answer), the nine outfits.
 
+## Publishing (only on the owner's word; nothing of this is done yet)
+1. `gh repo create` both repos (public), push master; Settings > Pages > Source: GitHub Actions (`.github/workflows/pages.yml` publishes `site/`).
+2. [M] tags `<id>-0.1.0` for the five mods on the released commit, pushed; `tools/registry/registry.py`, then `--check`.
+3. Release `v0.1.0` here with the files of `build/dist` (two zips, `ChanteliseModLauncher`, `LICENSES.zip`); `tools/release.py --registry`; commit and push [M] `registry.json`.
+4. Check as a player: the site, a fresh download on Windows and on the Deck (its launcher then shows "1/1 sources").
+Later changes: a mod or the loader is replaced on a player's machine only by a higher version.
+
 ## How a piece is worked
 - Own worktree: `git worktree add /mnt/ephemeral/chantelise-mod-loader/wt/NAME -b NAME master`; build there (first build compiles LuaJIT, 1 min). Run names start with
   your piece's letter; at most 2 runs at once, stop yours. Mods repo: `../chantelise-mods` on master, commit only your own paths (`git commit -- PATHS`); loader API first, then the mod that calls it, with its `[loader] api`.

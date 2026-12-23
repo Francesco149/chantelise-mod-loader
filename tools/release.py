@@ -207,7 +207,9 @@ def main():
         sys.exit("ChanteliseModLauncher doesn't embed this build's d3d8.dll (CML_EMBED_DLL)")
     print(f"{lin}: {os.path.getsize(lin) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(lin, 'rb').read()).hexdigest()}")
 
-    print(f"release: gh release create v{ver} <the zips> {lin}, then tools/release.py --registry")
+    # the one-file launcher has no room for them: the notices go beside it on the release page
+    notices = shutil.make_archive(os.path.join(ROOT, "build", "dist", "LICENSES"), "zip", out, "LICENSES")
+    print(f"release: gh release create v{ver} <the zips> {lin} {notices}, then tools/release.py --registry")
 
 if __name__ == "__main__":
     main()
