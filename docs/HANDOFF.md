@@ -1,8 +1,7 @@
 # HANDOFF — state and plan
 
 ## State (2026-12-23)
-All pieces are built and work together: loader, launcher, five mods ([M] = `../chantelise-mods`: display, guide, modern-camera, qol, wardrobe). Run on wine, Windows 11 and the Steam Deck. Nothing is published.
-**Left before a release:** the human queue, the open list, the owner's word.
+All pieces are built and work together: loader, launcher, five mods ([M] = `../chantelise-mods`: display, guide, modern-camera, qol, wardrobe). Run on wine, Windows 11 and the Steam Deck. **0.1.0 is published** (2026-12-24). Left: the human queue, the open list.
 
 | piece | state | read |
 |---|---|---|
@@ -16,7 +15,7 @@ All pieces are built and work together: loader, launcher, five mods ([M] = `../c
 | all of it together | done 2026-12-23: `tests/suite.py`, `tests/look.py`, `cml replay` | `TESTING.md`, `DESIGN.md` "Mods beside each other" |
 
 Where it is installed (the final 0.1.0): Deck, by its launcher (`mkdir /mnt/ephemeral/chantelise-mod-loader/deck.lock` before use, state in `deck-state.txt` beside it); cutestation `C:\cml-play`, shortcut "Chantelise (modded)".
-Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader's zip by `tools/release.py`; the Deck's Update finds nothing until the mods repo is public. A published mod that changes needs a higher `version`: the launcher never replaces a file of the same one.
+Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader's zip by `tools/release.py`. A published mod that changes needs a higher `version`: the launcher never replaces a file of the same one.
 
 ## Open
 1. `tests/lua/interp.lua`'s and `even.lua`'s pace checks need 60 ticks/s: on maximus under load llvmpipe is too slow and they are skipped (`tools/win_run.py`, `TESTING.md`).
@@ -32,12 +31,14 @@ Release: [M] `registry.json` is made by `tools/registry/registry.py`, the loader
 4. **Quality of life**: are five beeps right for the alarm (nobody has heard it)? Die to a boss: Yes, then No. A few fights with Stone Order and Automatic Pick-Up on.
 5. **Texts and taste**: the guide's hints (nudge, answer), the nine outfits.
 
-## Publishing (the owner's word given 2026-12-23, with the tutorial's slimes and the camera tip in it)
-1. `gh repo create` both repos (public), push master; Settings > Pages > Source: GitHub Actions (`.github/workflows/pages.yml` publishes `site/`).
-2. [M] tags `<id>-0.1.0` for the five mods on the released commit, pushed; `tools/registry/registry.py`, then `--check`.
-3. Release `v0.1.0` here with the files of `build/dist` (the zip with the version in its name, `ChanteliseModLauncher`, `LICENSES.txt`); `tools/release.py --registry`; commit and push [M] `registry.json`.
-4. Check as a player: the site, a fresh download on Windows and on the Deck (its launcher then shows "1/1 sources").
-Later changes: a mod or the loader is replaced on a player's machine only by a higher version.
+## Releases
+0.1.0 published 2026-12-24 on the owner's word: https://github.com/Francesco149/chantelise-mod-loader/releases/tag/v0.1.0, mods by tag `<id>-0.1.0`, site https://francesco149.github.io/chantelise-mod-loader/.
+The next one:
+1. Versions up: the loader's in `core/loader_internal.h` and `launcher/Cargo.toml`; a changed mod's in its `mod.toml`, with notes in [M] `tools/registry/notes.json`. A player's copy is replaced only by a higher version.
+2. `tools/release.py`; every test of `TESTING.md` on that commit; push master.
+3. [M] tag `<id>-<version>` on the commit with the mod's files, push the tag; `tools/registry/registry.py`, `--check`.
+4. `gh release create vX` with the zip with the version in its name, `ChanteliseModLauncher`, `LICENSES.txt` (no second zip: `steamdeck/install.py` takes the first one); `tools/release.py --registry`; commit, push [M].
+5. As a player: download every file of the registry and compare, the site, an update on Windows and on the Deck.
 
 ## How a piece is worked
 - Own worktree: `git worktree add /mnt/ephemeral/chantelise-mod-loader/wt/NAME -b NAME master`; build there (first build compiles LuaJIT, 1 min). Run names start with
