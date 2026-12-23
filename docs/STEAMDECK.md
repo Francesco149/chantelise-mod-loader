@@ -112,6 +112,9 @@ stage1, water02, stage1 again: each starts at 0. `[bgmloop]` in `cml.log` counts
 - Wardrobe, first load with a preset on: Elise's sheet 146 ms, Chante's 15 + 13 ms, once at the start of the game; the pause picture 91 ms beside the game.
 - A fight on map 9 with the camera turning: 60.0 ticks/s at 60 Hz (longest gap 18 ms), 60.0 at 40 Hz and 4 W (21 ms).
 
+### Saving
+Proven 2026-12-24 with the published 0.1.0 and with *Play stock*: the pause menu's *Save* writes `save.dat` beside the exe and the slot loads after a restart. A new game refuses it ("Cannot save here.") until the first town visit, so a session that ends in the first lessons leaves no file (`deck warp 0` from there gets to town). Quality of Life backs up the version *before* each save: no `cml_saves` after the very first.
+
 ### Controls as Steam delivers them
 The Deck's controls get Steam's template `controller_neptune_gamepad_fps.vdf` (`~/.local/share/Steam/logs/console_log.txt`, "Loaded Config"), an outside Xbox pad
 `controller_xbox360_gamepad_joystick.vdf`. Both reach the game as Steam's virtual pad (28de:11ff): XInput, and DirectInput with Z = both triggers, Rx / Ry = right stick. The right trackpad acts as the right stick,
