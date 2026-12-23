@@ -21,10 +21,19 @@ GfxCfg g_gfx;
 
 static int str_is(const char *s, const char *v) { return s && !_stricmp(s, v); }
 
+static int g_leaving_excl;   // our own full-screen mode is still on the display while the next settings are worked out
+
+// The monitor as the desktop has it.  While our exclusive mode is on, Windows reports that mode: the desktop's own is in the registry
+// (without this borderless after exclusive 1024x768 stays 1024x768 in the corner of the screen).
 static void monitor_rect(HWND h, RECT *r) {
-    MONITORINFO mi; memset(&mi, 0, sizeof mi); mi.cbSize = sizeof mi;
+    MONITORINFOEXA mi; memset(&mi, 0, sizeof mi); mi.cbSize = sizeof mi;
+    DEVMODEA dm; memset(&dm, 0, sizeof dm); dm.dmSize = sizeof dm;
     HMONITOR m = MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY);
-    if (m && GetMonitorInfoA(m, &mi)) *r = mi.rcMonitor;
+    if (m && GetMonitorInfoA(m, (MONITORINFO *)&mi)) {
+        *r = mi.rcMonitor;
+        if (g_leaving_excl && EnumDisplaySettingsA(mi.szDevice, ENUM_REGISTRY_SETTINGS, &dm) && dm.dmPelsWidth && dm.dmPelsHeight)
+            SetRect(r, r->left, r->top, r->left + (int)dm.dmPelsWidth, r->top + (int)dm.dmPelsHeight);
+    }
     else SetRect(r, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
 }
 
@@ -101,6 +110,7 @@ static int  g_has_pending;
 
 static void resolve(HWND h, int touched) {
     int backend9 = g_gfx.backend == 9;
+    g_leaving_excl = g_gfx.display == GFX_EXCLUSIVE;
     g_gfx.display = g_want.display == GFX_RETAIL ? (g_gfx.retail_windowed ? GFX_WINDOWED : GFX_EXCLUSIVE) : g_want.display;
     int ow, oh;
     if (g_want.w > 0 && g_want.h > 0) { ow = g_want.w; oh = g_want.h; }
@@ -108,7 +118,7 @@ static void resolve(HWND h, int touched) {
         RECT mon; monitor_rect(h, &mon); ow = mon.right - mon.left; oh = mon.bottom - mon.top;
     } else if (g_gfx.display == GFX_EXCLUSIVE && g_want.display != GFX_RETAIL) {
         DEVMODEA dm; memset(&dm, 0, sizeof dm); dm.dmSize = sizeof dm;
-        if (EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm)) { ow = (int)dm.dmPelsWidth; oh = (int)dm.dmPelsHeight; }
+        if (EnumDisplaySettingsA(NULL, g_leaving_excl ? ENUM_REGISTRY_SETTINGS : ENUM_CURRENT_SETTINGS, &dm)) { ow = (int)dm.dmPelsWidth; oh = (int)dm.dmPelsHeight; }
         else { ow = g_gfx.retail_w; oh = g_gfx.retail_h; }
     } else { ow = g_gfx.retail_w; oh = g_gfx.retail_h; }
     g_gfx.scale = backend9 ? g_want.scale : 1;
