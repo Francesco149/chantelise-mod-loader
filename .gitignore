@@ -18,3 +18,4 @@ tests/mods/*/*.bmp
 tests/mods/*/*.tga
 tests/mods/*/*.spr
 tests/mods/shot_frames2/
+tests/mods/*/tour.txt

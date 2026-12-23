@@ -53,6 +53,7 @@ void interp_bringup(void);                  // gfx bring-up: read the cfg
 void interp_device(void *real9);            // the shim device exists (NULL = gone)
 int  interp_game_present(void);             // the game's Present: 1 = swallowed (we present replays), 0 = present it
 void interp_drop(void);                     // before Reset / on loss: release every held frame
+void interp_soft_drop(void);                // the targets are replaced without a Reset: forget the frames, keep the state shadow
 void interp_lost(void);                     // a replay Present saw DEVICELOST
 int  interp_device_lost(void);              // … and the game's next Present should say so
 // d3d8to9: a resource is about to be written (Lock / LockRect without READONLY).  res9 = the D3D9 object.

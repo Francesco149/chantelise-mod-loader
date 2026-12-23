@@ -12,6 +12,7 @@
 #include "engine.h"
 #include "config.h"
 #include "gfx.h"
+#include "wide.h"
 #include "d3d9_shim.h"
 #include "lockstep.h"
 #include "callsite.h"
@@ -85,16 +86,19 @@ typedef struct {
     int32_t  xf;         // index into x[]
     int32_t  match;      // the previous frame's draw, -1 = none (snap)
     float    a[3];       // anchor: UP centroid (×WORLD unless pre-transformed) or the WORLD translation
-    uint8_t  kind, rhw, pos, lerp;   // lerp: 1 = transforms differ, 2 = UP positions differ, 4 = and the shape: frame k's vertices unblended
+    int32_t  vc;         // shader draw: its constants (index into vc[]), else -1
+    uint32_t sig2;       // DrawPrimitiveUP: the signature without the counts (a sprite whose next picture has more tiles)
+    uint8_t  kind, rhw, pos, follow, lerp;   // follow: a 2D mark that sits on something in the world (wide_follow()).  lerp: 1 = transforms differ, 2 = UP positions differ, 4 = and the shape: frame k's vertices unblended
     uint32_t data, stride, v0, nv;   // UP: blob arg index, stride, first + count of the vertices used
 } Draw;
 typedef struct {
     Buf cmds, pre;       // the frame's calls; the device state when it began (stateful calls only)
     Draw *d; int nd, cd;
     Xf *x; int nx, cx;
+    float *vc; int nvc, cvc;   // vertex shader constants c0..c95, one set per change, for the draws with a shader
     void **refs; int nref, cref;
     double t_ms, tick_ms; // nominal tick time (retail's clock) + tick length
-    float cam_v[16];      // retail's house view 0x73de29c when the frame ended (draws with this VIEW = the camera's)
+    float cam_v[16];      // retail's view EN_VIEW when the frame ended (draws with this VIEW = the camera's)
     int notes, conflict, ok;
     int offscreen;        // draws / clears into a target that isn't the game's picture: shown as drawn, never replayed
 } Frame;
@@ -105,6 +109,10 @@ static int g_rec = 0, g_cur = -1, g_prev = -1, g_old = -1;   // slots: recording
 // recorder mirrors
 static Xf  g_xf;
 static int g_xf_dirty = 1;
+#define NVC 96
+static float g_vc[NVC * 4];          // the device's vertex shader constants
+static int   g_vc_dirty = 1;
+static uint32_t g_vs;                // current vertex shader (0 = fixed function)
 static uint32_t g_tex0, g_vb0, g_vb0_off, g_vb0_stride, g_ib, g_fvf, g_rt0, g_decl;
 
 // stats
@@ -170,7 +178,7 @@ static void frame_ref(Frame *f, int slot, void *p) {
 }
 static void frame_clear(Frame *f) {
     for (int i = 0; i < f->nref; i++) IUnknown_Release((IUnknown *)f->refs[i]);
-    f->nref = 0; f->cmds.n = 0; f->pre.n = 0; f->nd = 0; f->nx = 0;
+    f->nref = 0; f->cmds.n = 0; f->pre.n = 0; f->nd = 0; f->nx = 0; f->nvc = 0;
     f->notes = f->conflict = f->ok = f->offscreen = 0; f->t_ms = f->tick_ms = 0;
 }
 
@@ -229,6 +237,7 @@ static void sh_reset(void) {
     memset(g_sh, 0, sizeof g_sh); g_nsh = 0;
 }
 
+static int is_vc_key(uint32_t key) { return (key >> 20) - 1 == M_SetVertexShaderConstantF; }
 static int is_xf_key(uint32_t key) {
     uint32_t m = (key >> 20) - 1, sub = key & 0xfffff;
     return m == M_SetTransform && (sub == D3DTS_WORLD || sub == D3DTS_VIEW || sub == D3DTS_PROJECTION);
@@ -274,6 +283,34 @@ static void mat_mul_pt(const float *m, const float *p, float *o) {   // row vect
     for (int j = 0; j < 3; j++) o[j] = p[0] * m[0 * 4 + j] + p[1] * m[1 * 4 + j] + p[2] * m[2 * 4 + j] + m[3 * 4 + j];
 }
 
+// SetVertexShaderConstantF(first, data, count) onto a mirror
+static void vc_apply(float *dst, const Cmd *c) {
+    const uint32_t *a = cmd_args(c);
+    const float *v = (const float *)cmd_blob(c, 1);
+    if (!v || a[0] >= NVC) return;
+    uint32_t n = a[2];
+    if (a[0] + n > NVC) n = NVC - a[0];
+    memcpy(dst + 4 * a[0], v, 16 * n);
+}
+
+// Skinned models (rendering.md "The vertex shaders"): c2..c5 projection, bone k = the 3 rows c9+3k.., its matrix (offset x frame x
+// VIEW) transposed.  In view space two ticks can't be blended apart from the camera, so the palette is taken back to the world by
+// the draw's own VIEW (a rigid matrix), blended there, and carried on by the view the picture is shown with.
+#define VC_BONE 9
+#define NBONE   28
+static void bone_unview(const float *b, const float *v, float *w) {     // rows -> 3 world columns, same layout
+    for (int j = 0; j < 4; j++) {
+        float p[3] = { b[j], b[4 + j], b[8 + j] };
+        if (j == 3) { p[0] -= v[12]; p[1] -= v[13]; p[2] -= v[14]; }
+        for (int i = 0; i < 3; i++) w[4 * i + j] = p[0] * v[4 * i] + p[1] * v[4 * i + 1] + p[2] * v[4 * i + 2];
+    }
+}
+static void bone_view(const float *w, const float *v, float *b) {
+    for (int j = 0; j < 4; j++)
+        for (int i = 0; i < 3; i++)
+            b[4 * i + j] = w[j] * v[i] + w[4 + j] * v[4 + i] + w[8 + j] * v[8 + i] + (j == 3 ? v[12 + i] : 0);
+}
+
 static void add_draw(Frame *f, const Cmd *c) {
     if (f->nd == f->cd) {
         int n = f->cd ? f->cd * 2 : 512;
@@ -296,12 +333,26 @@ static void add_draw(Frame *f, const Cmd *c) {
     d->off = (uint32_t)((const uint8_t *)c - f->cmds.p);
     d->xf = f->nx - 1;
     d->match = -1;
+    d->vc = -1;
+    if (g_vs) {
+        if (g_vc_dirty || !f->nvc) {
+            if (f->nvc == f->cvc) {
+                int n = f->cvc ? f->cvc * 2 : 64;
+                float *q = (float *)realloc(f->vc, (size_t)n * sizeof g_vc);
+                if (q) { f->vc = q; f->cvc = n; }
+            }
+            if (f->nvc < f->cvc) { memcpy(f->vc + (size_t)f->nvc++ * NVC * 4, g_vc, sizeof g_vc); g_vc_dirty = 0; }
+        }
+        d->vc = f->nvc - 1;
+    }
     uint32_t h = mix(0x1234567u, c->m);
     for (int i = 0; i < c->n; i++) if (cmd_kinds(c)[i] != IR_BLOB) h = mix(h, a[i]);
     h = mix(mix(mix(h, g_tex0), g_rt0), g_fvf ? g_fvf : g_decl);
     int pt_xyzrhw = (g_fvf & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW;
     int pt_xyz = g_fvf && !pt_xyzrhw && (g_fvf & D3DFVF_POSITION_MASK) != 0;
     d->rhw = (uint8_t)pt_xyzrhw;
+    d->follow = pt_xyzrhw && wide_follow();
+    d->sig2 = c->m == M_DrawPrimitiveUP && !pt_xyzrhw ? mix(mix(mix(mix(1, a[0]), g_tex0), g_rt0), g_fvf) | 1u : 0;
     if (c->m == M_DrawPrimitiveUP || c->m == M_DrawIndexedPrimitiveUP) {
         d->kind = c->m == M_DrawPrimitiveUP ? DK_DPUP : DK_DIPUP;
         d->data = c->m == M_DrawPrimitiveUP ? 2 : 6;
@@ -324,6 +375,12 @@ static void add_draw(Frame *f, const Cmd *c) {
         d->kind = c->m == M_DrawPrimitive ? DK_DP : DK_DIP;
         h = mix(mix(mix(mix(h, g_vb0), g_vb0_off), g_vb0_stride), g_ib);
         d->a[0] = g_xf.w[12]; d->a[1] = g_xf.w[13]; d->a[2] = g_xf.w[14];
+        if (d->vc >= 0) {   // the first bone's place in the world
+            float w[12];
+            bone_unview(g_vc + 4 * VC_BONE, g_xf.v, w);
+            d->a[0] = w[3]; d->a[1] = w[7]; d->a[2] = w[11];
+            h = mix(h, g_vs);
+        }
     }
     d->sig = h;
     S.draws++;
@@ -368,6 +425,8 @@ void irec_call(int m, int n, const IrecArg *A) {
         break;
     }
     case M_MultiplyTransform: irec_note(m); break;
+    case M_SetVertexShader: g_vs = a[0]; break;
+    case M_SetVertexShaderConstantF: vc_apply(g_vc, c); g_vc_dirty = 1; break;
     case M_SetTexture: if (a[0] == 0) g_tex0 = a[1]; break;
     case M_SetStreamSource: if (a[0] == 0) { g_vb0 = a[1]; g_vb0_off = a[2]; g_vb0_stride = a[3]; } break;
     case M_SetIndices: g_ib = a[0]; break;
@@ -405,6 +464,19 @@ void cml_res_lock(void *res9, int is_surface) {
 #define MHASH 2048
 static int   g_mhead[MHASH], *g_mnext, g_mcap;
 static uint8_t *g_mused;
+// a camera cut: the view's rotation, or the eye itself, jumped.  (The view matrix's own translation is the eye turned by the
+// rotation: at 100 units from the origin a slow turn moves it by many units, so it says nothing.)
+static int view_cut(const float *a, const float *b) {
+    if (!memcmp(a, b, 64)) return 0;
+    float ea[3], eb[3], d2 = 0;
+    for (int r = 0; r < 3; r++) for (int s = 0; s < 3; s++) if (fabsf(a[r * 4 + s] - b[r * 4 + s]) > 0.35f) return 1;
+    for (int i = 0; i < 3; i++) {
+        ea[i] = -(a[12] * a[i * 4] + a[13] * a[i * 4 + 1] + a[14] * a[i * 4 + 2]);
+        eb[i] = -(b[12] * b[i * 4] + b[13] * b[i * 4 + 1] + b[14] * b[i * 4 + 2]);
+        d2 += (ea[i] - eb[i]) * (ea[i] - eb[i]);
+    }
+    return d2 > 9.0f * g_maxd * g_maxd;
+}
 static void match_frames(Frame *c, Frame *p) {
     if (p->nd > g_mcap) {
         int n = p->nd * 2;
@@ -426,7 +498,7 @@ static void match_frames(Frame *c, Frame *p) {
     for (int i = 0; i < c->nd; i++) {
         Draw *d = &c->d[i];
         d->match = -1; d->lerp = 0;
-        if (d->rhw && !g_twod) continue;
+        if (d->rhw && !g_twod && !d->follow) continue;
         int best = -1; float bd = 3.4e38f;
         for (int j = g_mhead[d->sig & (MHASH - 1)]; j >= 0; j = g_mnext[j]) {
             const Draw *q = &p->d[j];
@@ -438,11 +510,7 @@ static void match_frames(Frame *c, Frame *p) {
         if (best < 0 || bd > (d->rhw ? max2d : maxd2)) continue;
         const Draw *q = &p->d[best];
         const Xf *xa = &p->x[q->xf], *xb = &c->x[d->xf];
-        // a camera cut snaps: the view's rotation or position jumped
-        float rv = 0, tv = 0;
-        for (int r = 0; r < 3; r++) for (int s = 0; s < 3; s++) rv = fmaxf(rv, fabsf(xa->v[r * 4 + s] - xb->v[r * 4 + s]));
-        for (int s = 12; s < 15; s++) tv = fmaxf(tv, fabsf(xa->v[s] - xb->v[s]));
-        if (rv > 0.35f || tv > 3.0f * g_maxd) continue;
+        if (view_cut(xa->v, xb->v)) continue;   // (2D marks too: what they sit on snaps)
         g_mused[best] = 1;
         d->match = best;
         matched++;
@@ -483,7 +551,31 @@ static void match_frames(Frame *c, Frame *p) {
                 if (dev2 > 0.01f * ext2) { d->lerp |= 4; S.reshaped++; }
             }
         }
+        if (d->vc >= 0 && q->vc >= 0 && memcmp(c->vc + (size_t)d->vc * NVC * 4 + 4 * VC_BONE, p->vc + (size_t)q->vc * NVC * 4 + 4 * VC_BONE,
+                                               16 * (NVC - VC_BONE))) d->lerp |= 8;
         if (d->lerp) lerped++;
+    }
+    // Sprites whose number of tiles changed with their picture: the same sheet, the nearest place.  They keep frame k's shape and
+    // take the blended place, or a running figure would step at 60 over a ground that glides.
+    for (int i = 0; i < c->nd; i++) {
+        Draw *d = &c->d[i];
+        if (d->match >= 0 || !d->sig2) continue;
+        const float *wd = c->x[d->xf].w;
+        int best = -1; float bd = 3.4e38f;
+        for (int j = 0; j < p->nd; j++) {
+            const Draw *q = &p->d[j];
+            if (q->sig2 != d->sig2 || g_mused[j]) continue;
+            const float *wq = p->x[q->xf].w;
+            float dx = wq[12] - wd[12], dy = wq[13] - wd[13], dz = wq[14] - wd[14], dd = dx * dx + dy * dy + dz * dz;
+            if (dd < bd) { bd = dd; best = j; }
+        }
+        if (best < 0 || bd > maxd2) continue;
+        const Xf *xa = &p->x[p->d[best].xf], *xb = &c->x[d->xf];
+        if (view_cut(xa->v, xb->v)) continue;
+        g_mused[best] = 1;
+        d->match = best; matched++;
+        d->lerp = 4 | (memcmp(xa, xb, sizeof *xa) ? 1 : 0);
+        if (d->lerp & 1) lerped++;
     }
     S.matched += matched; S.lerped += lerped; S.snapped += (uint64_t)(c->nd - (int)matched);
     S.last_draws = (uint32_t)c->nd; S.last_matched = matched; S.last_lerped = lerped;
@@ -535,6 +627,58 @@ static void put_xf(Xf *dev, const Xf *want) {
 static void lerp16(const float *a, const float *b, float t, float *o) { for (int i = 0; i < 16; i++) o[i] = a[i] + (b[i] - a[i]) * t; }
 
 static uint8_t *g_tmp; static size_t g_tmpcap;
+
+// Two views at alpha: the rotation blended (and made square again), the eye blended on its line — not the matrix' translation,
+// which would make the eye swing when the camera turns far from the origin.
+static void lerp_view(const float *a, const float *b, float t, float *o) {
+    if (!memcmp(a, b, 64)) { memcpy(o, b, 64); return; }
+    float ax[3][3], eye[3];
+    for (int k = 0; k < 3; k++)                         // k: the camera's x, y, z axis = column k
+        for (int i = 0; i < 3; i++) ax[k][i] = a[i * 4 + k] + (b[i * 4 + k] - a[i * 4 + k]) * t;
+    for (int k = 2; k >= 0; k--) {                      // z first, then y against z, x against both
+        for (int m = 2; m > k; m--) {
+            float dot = ax[k][0] * ax[m][0] + ax[k][1] * ax[m][1] + ax[k][2] * ax[m][2];
+            for (int i = 0; i < 3; i++) ax[k][i] -= dot * ax[m][i];
+        }
+        float len = sqrtf(ax[k][0] * ax[k][0] + ax[k][1] * ax[k][1] + ax[k][2] * ax[k][2]);
+        if (len < 1e-6f) { lerp16(a, b, t, o); return; }
+        for (int i = 0; i < 3; i++) ax[k][i] /= len;
+    }
+    for (int i = 0; i < 3; i++) {
+        float ea = -(a[12] * a[i * 4] + a[13] * a[i * 4 + 1] + a[14] * a[i * 4 + 2]);
+        float eb = -(b[12] * b[i * 4] + b[13] * b[i * 4 + 1] + b[14] * b[i * 4 + 2]);
+        eye[i] = ea + (eb - ea) * t;
+    }
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) o[i * 4 + k] = ax[k][i];
+    for (int k = 0; k < 3; k++) o[12 + k] = -(eye[0] * ax[k][0] + eye[1] * ax[k][1] + eye[2] * ax[k][2]);
+    o[3] = o[7] = o[11] = 0; o[15] = 1;
+}
+// the constants of a shader draw as the picture at alpha wants them; `v` = the view it is shown with
+static void want_vc(const Frame *c, const Frame *p, const Draw *d, const Draw *q, float t, const float *v, float *out) {
+    const float *kb = c->vc + (size_t)d->vc * NVC * 4, *vb = c->x[d->xf].v;
+    memcpy(out, kb, NVC * 16);
+    const float *ka = q && q->vc >= 0 && (d->lerp & 8) ? p->vc + (size_t)q->vc * NVC * 4 : NULL;
+    if (!ka && !memcmp(v, vb, 64)) return;
+    const float *va = ka ? p->x[q->xf].v : NULL;
+    for (int k = 0; k < NBONE; k++) {
+        int at = 4 * (VC_BONE + 3 * k);
+        float wa[12], wb[12];
+        bone_unview(kb + at, vb, wb);
+        if (ka) {
+            bone_unview(ka + at, va, wa);
+            for (int i = 0; i < 12; i++) wb[i] = wa[i] + (wb[i] - wa[i]) * t;
+        }
+        bone_view(wb, v, out + at);
+    }
+}
+static void put_vc(float *dev, const float *want) {
+    int lo = 0, hi = NVC;
+    while (lo < hi && !memcmp(dev + 4 * lo, want + 4 * lo, 16)) lo++;
+    while (hi > lo && !memcmp(dev + 4 * (hi - 1), want + 4 * (hi - 1), 16)) hi--;
+    if (lo >= hi) return;
+    IDirect3DDevice9_SetVertexShaderConstantF(g_real, (UINT)lo, want + 4 * lo, (UINT)(hi - lo));
+    memcpy(dev + 4 * lo, want + 4 * lo, 16u * (unsigned)(hi - lo));
+}
 
 // ── late view: a camera mode's pose sampled per refresh (mouse look at the display rate) ──
 static lua_State *g_lateL;
@@ -605,10 +749,19 @@ static int frame_offscreen(const Frame *f) {
     uint32_t game_rt = (uint32_t)(uintptr_t)shim9_game_target(), rt;
     frame_main_rt(f, &rt);                              // the target the frame began on (0 = never set: the game's)
     if (!game_rt) return 0;
+    if (!rt) rt = game_rt;
+    int cleared = 0;
     for (uint32_t o = 0; o < f->cmds.n;) {
         const Cmd *c = (const Cmd *)(f->cmds.p + o); o += c->len;
         if (c->m == M_SetRenderTarget && cmd_args(c)[0] == 0) rt = cmd_args(c)[1];
-        else if (rt && rt != game_rt && ((c->m >= M_DrawPrimitive && c->m <= M_DrawIndexedPrimitiveUP) || c->m == M_Clear)) return 1;
+        else if (rt != game_rt && ((c->m >= M_DrawPrimitive && c->m <= M_DrawIndexedPrimitiveUP) || c->m == M_Clear)) {
+            D3DSURFACE_DESC sd;                         // the magic circle's own 128 x 128 target is not part of the picture
+            if (FAILED(IDirect3DSurface9_GetDesc((IDirect3DSurface9 *)(uintptr_t)rt, &sd)) || sd.Width > 128 || sd.Height > 128) return 1;
+        }
+        else if (c->m == M_Clear && (cmd_args(c)[2] & 1 /* D3DCLEAR_TARGET */)) cleared = 1;
+        // Laid over what the last frame left (behind the pause menu, steps 3 to 12: the back buffer is not cleared): a replay would
+        // lay it on twice.
+        else if (c->m >= M_DrawPrimitive && c->m <= M_DrawIndexedPrimitiveUP && !cleared) return 1;
     }
     return 0;
 }
@@ -632,30 +785,50 @@ static int replay_pair(int ci, int pi, float alpha, float u) {
     if (late) g_late_used++;
     Xf dev;
     sh_matrix(D3DTS_WORLD, dev.w); sh_matrix(D3DTS_VIEW, dev.v); sh_matrix(D3DTS_PROJECTION, dev.p);
+    static float dev_vc[NVC * 4], w_vc[NVC * 4];
+    memcpy(dev_vc, g_vc, sizeof dev_vc);          // the mirror = what the device holds between frames
+    // The camera at alpha, for every draw made with it, matched or not: new effects, water (another picture each time) and what
+    // jumped would else be shown from frame k's place over a ground shown from between.
+    float cam[16];
+    const int cam_ok = !view_cut(p->cam_v, c->cam_v);
+    if (late) memcpy(cam, late_v, 64);
+    else if (cam_ok) lerp_view(p->cam_v, c->cam_v, alpha, cam);
     // the device state frame k began from
     for (uint32_t o = 0; o < c->pre.n;) {
         const Cmd *cmd = (const Cmd *)(c->pre.p + o);
         o += cmd->len;
         uint32_t key = state_key(cmd);
-        if (!key || is_xf_key(key) || sh_same(cmd, key)) continue;
+        if (!key || is_xf_key(key) || is_vc_key(key) || sh_same(cmd, key)) continue;
         issue(cmd, NULL, -1); sh_set(cmd, key);
     }
     int di = 0;
+    uint32_t rt, ps_main;
+    frame_main_rt(c, &rt);
+    ps_main = (uint32_t)(uintptr_t)shim9_game_target();
+    if (!rt) rt = ps_main;
     for (uint32_t o = 0; o < c->cmds.n;) {
         const Cmd *cmd = (const Cmd *)(c->cmds.p + o);
         o += cmd->len;
         uint32_t key = state_key(cmd);
-        if (key && is_xf_key(key)) { sh_set(cmd, key); continue; }   // set per draw below
+        if (key && (is_xf_key(key) || is_vc_key(key))) { sh_set(cmd, key); continue; }   // set per draw below
+        // A small target of its own (the magic circle, 128 x 128, drawn at a frame's end for the next one): it holds frame k's
+        // picture already.
+        if (cmd->m == M_SetRenderTarget && cmd_args(cmd)[0] == 0) rt = cmd_args(cmd)[1];
+        if (rt != ps_main && (cmd->m == M_Clear || (cmd->m >= M_DrawPrimitive && cmd->m <= M_DrawIndexedPrimitiveUP)) && !g_offscreen) {
+            if (cmd->m != M_Clear && di < c->nd) di++;
+            continue;
+        }
         if (cmd->m >= M_DrawPrimitive && cmd->m <= M_DrawIndexedPrimitiveUP && di < c->nd) {
             const Draw *d = &c->d[di++];
             const Draw *q = d->match >= 0 ? &p->d[d->match] : NULL;
             Xf want;
             if (q && (d->lerp & 1)) {
                 const Xf *xa = &p->x[q->xf], *xb = &c->x[d->xf];
-                lerp16(xa->w, xb->w, alpha, want.w); lerp16(xa->v, xb->v, alpha, want.v); lerp16(xa->p, xb->p, alpha, want.p);
+                lerp16(xa->w, xb->w, alpha, want.w); lerp_view(xa->v, xb->v, alpha, want.v); lerp16(xa->p, xb->p, alpha, want.p);
             } else want = c->x[d->xf];
-            if (late && !d->rhw && !memcmp(c->x[d->xf].v, c->cam_v, 64)) memcpy(want.v, late_v, 64);   // the camera's draws
+            if ((late || cam_ok) && !d->rhw && !memcmp(c->x[d->xf].v, c->cam_v, 64)) memcpy(want.v, cam, 64);   // the camera's draws
             put_xf(&dev, &want);
+            if (d->vc >= 0) { want_vc(c, p, d, q, alpha, want.v, w_vc); put_vc(dev_vc, w_vc); }
             if (q && (d->lerp & 2) && !(d->lerp & 4)) {
                 const uint8_t *vb = cmd_blob(cmd, (int)d->data);
                 const uint8_t *va = cmd_blob((const Cmd *)(p->cmds.p + q->off), (int)q->data);
@@ -687,7 +860,7 @@ static int replay_pair(int ci, int pi, float alpha, float u) {
         o += cmd->len;
         uint32_t key = state_key(cmd);
         if (!key || sh_same(cmd, key)) continue;
-        if (!is_xf_key(key)) issue(cmd, NULL, -1);
+        if (!is_xf_key(key) && !is_vc_key(key)) issue(cmd, NULL, -1);
         sh_set(cmd, key);
     }
     for (uint32_t o = 0; o < r->cmds.n;) {
@@ -695,12 +868,13 @@ static int replay_pair(int ci, int pi, float alpha, float u) {
         o += cmd->len;
         uint32_t key = state_key(cmd);
         if (!key) continue;
-        if (!is_xf_key(key)) issue(cmd, NULL, -1);
+        if (!is_xf_key(key) && !is_vc_key(key)) issue(cmd, NULL, -1);
         sh_set(cmd, key);
     }
     Xf truth;
     sh_matrix(D3DTS_WORLD, truth.w); sh_matrix(D3DTS_VIEW, truth.v); sh_matrix(D3DTS_PROJECTION, truth.p);
     put_xf(&dev, &truth);
+    put_vc(dev_vc, g_vc);
     S.replays++;
     S.ms_replay += qpc_ms() - t0;
     S.last_alpha = alpha;
@@ -741,7 +915,7 @@ static void update_on(void) {
     if (on && !g_irec_on) {   // start clean: the shadow has to see every state from here on
         for (int s = 0; s < NFR; s++) frame_clear(&g_fr[s]);
         g_rec = 0; g_cur = g_prev = g_old = -1;
-        g_xf_dirty = 1;
+        g_xf_dirty = g_vc_dirty = 1; g_vs = 0;
         g_tex0 = g_vb0 = g_vb0_off = g_vb0_stride = g_ib = g_fvf = g_rt0 = g_decl = 0;
     }
     if (!on && g_irec_on) {
@@ -786,11 +960,26 @@ void interp_drop(void) {
     g_cur = g_prev = g_old = -1; g_rec = 0;
     if (g_rcs_ok) { EnterCriticalSection(&g_rcs); rmap_rebuild(); LeaveCriticalSection(&g_rcs); }
     sh_reset();               // Reset: every device state is back at its default
-    g_xf_dirty = 1;
+    g_xf_dirty = g_vc_dirty = 1; g_vs = 0;
+    memset(g_vc, 0, sizeof g_vc);
     memcpy(g_xf.w, IDENT, 64); memcpy(g_xf.v, IDENT, 64); memcpy(g_xf.p, IDENT, 64);
     g_tex0 = g_vb0 = g_vb0_off = g_vb0_stride = g_ib = g_fvf = g_rt0 = g_decl = 0;
     g_lost = 0;
     g_hz = target_hz();       // a Reset may have changed the mode (exclusive refresh)
+    g_period_valid = 0;
+}
+void interp_soft_drop(void) {
+    for (int s = 0; s < NFR; s++) frame_clear(&g_fr[s]);
+    g_cur = g_prev = g_old = -1; g_rec = 0;
+    if (g_rcs_ok) { EnterCriticalSection(&g_rcs); rmap_rebuild(); LeaveCriticalSection(&g_rcs); }
+    for (int i = 0; i < SMAP; i++) {               // targets and viewport went with the old surfaces
+        uint32_t m = (g_sh[i].key >> 20) - 1;
+        if (g_sh[i].key && (m == M_SetRenderTarget || m == M_SetDepthStencilSurface || m == M_SetViewport)) g_sh[i].len = 0;
+    }
+    g_xf_dirty = g_vc_dirty = 1;
+    g_rt0 = 0;
+    if (g_irec_on) frame_snapshot_pre(&g_fr[g_rec], g_rec);
+    g_hz = target_hz();
     g_period_valid = 0;
 }
 void interp_lost(void) { g_lost = 1; }
