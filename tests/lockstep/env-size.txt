@@ -7,3 +7,35 @@
 09e6dc4c
 # the 2D batch in screen pixels: vertices (the count behind it is compared)
 00539d88-0057c988
+# the model slots (752 bytes each: 6 from 0x9e0dfb4, 4 from 0x9e55b64) keep a description of the back buffer (size in bytes, width) and,
+# in +0xf8.., four words the stack held when it was taken
+09e0dfb4
+09e0dfbc-09e0dfc0
+09e0e0ac-09e0e0b8
+09e0e2a4
+09e0e2ac-09e0e2b0
+09e0e39c-09e0e3a8
+09e0e594
+09e0e59c-09e0e5a0
+09e0e68c-09e0e698
+09e0e884
+09e0e88c-09e0e890
+09e0e97c-09e0e988
+09e0eb74
+09e0eb7c-09e0eb80
+09e0ec6c-09e0ec78
+09e0ee64
+09e0ee6c-09e0ee70
+09e0ef5c-09e0ef68
+09e55b64
+09e55b6c-09e55b70
+09e55c5c-09e55c68
+09e55e54
+09e55e5c-09e55e60
+09e55f4c-09e55f58
+09e56144
+09e5614c-09e56150
+09e5623c-09e56248
+09e56434
+09e5643c-09e56440
+09e5652c-09e56538

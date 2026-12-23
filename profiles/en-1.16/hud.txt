@@ -9,6 +9,7 @@
 #       4:3 column, S = stretched to the full width.  Pictures as wide as the screen only: F = zoomed to the full width, rows cropped evenly;
 #       V = kept whole, its outer columns mirrored beside it;  B = kept whole over itself zoomed, blurred and darkened;
 #       X = extended (halves at the edges, the middle column stretched); C = left at 4:3 with black beside it.
+#       H, Q: the pause menu's rows and status window, which cross the screen.
 #       P / N (standees and marks beside them), Z (sits on a zoomed picture): see core/wide.c.
 # texture: loader's path, lower case, '/'; `*` = any run, `#` = a digit, `@glyph` = generated text.
 # What nothing matches: solid fills and render targets stretch, full pictures stay 4:3, the rest is centred.
@@ -51,6 +52,12 @@ exchange M  @call:45a4f0
 church   M  @call:45a51d
 wmap     M  @call:45a5f6
 crawl    M  @call:45a60a
+# the pause menu: her status at the left edge (it leaves over the right one when a page opens), the rows at the right edge
+pstatus  Q  @46bce0-46bcf0
+pstatus  Q  @46bef0-46bf00
+pstatus  Q  @call:46bda5
+pstatus  Q  @call:46be69
+prows    H  @46c100-46c110
 pause    M  @call:45a648
 
 # ── full-screen pictures (16:9 crops 60 of 480 rows at the top and at the bottom) ──

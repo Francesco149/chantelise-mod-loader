@@ -98,6 +98,13 @@ static uint8_t *alloc_thunk(void) {
     if (!g_pool || g_pool_off + THUNK_SZ > MAX_SITES * THUNK_SZ) return NULL;
     uint8_t *t = g_pool + g_pool_off; g_pool_off += THUNK_SZ; return t;
 }
+uintptr_t cs_real_ret(uintptr_t ret) {
+    uintptr_t off = ret - (uintptr_t)g_pool;
+    if (!g_pool || off >= g_pool_off) return ret;
+    const uint8_t *t = g_pool + off / THUNK_SZ * THUNK_SZ;
+    for (int i = 0; i < MAX_SITES; i++) if (g_site[i].used && g_site[i].thunk == t) return g_site[i].site + 5;
+    return ret;
+}
 static void put32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
 static void gen_thunk(site_t *s) {
     uint8_t *t = s->thunk, *p = t;

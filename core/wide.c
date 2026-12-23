@@ -19,7 +19,7 @@
 
 
 enum { PT_POINTLIST = 1, PT_LINELIST, PT_LINESTRIP, PT_TRIANGLELIST, PT_TRIANGLESTRIP, PT_TRIANGLEFAN };
-enum { A_CENTRE = 'C', A_STRETCH = 'S', A_LEFT = 'L', A_RIGHT = 'R', A_COVER = 'F', A_EXTEND = 'X', A_ONCOVER = 'Z', A_PROP = 'P', A_NEAR = 'N', A_WIDEN = 'W', A_MARK = 'M', A_THING = 'T', A_MIRROR = 'V', A_BLUR = 'B' };
+enum { A_CENTRE = 'C', A_STRETCH = 'S', A_LEFT = 'L', A_RIGHT = 'R', A_COVER = 'F', A_EXTEND = 'X', A_ONCOVER = 'Z', A_PROP = 'P', A_NEAR = 'N', A_WIDEN = 'W', A_MARK = 'M', A_THING = 'T', A_MIRROR = 'V', A_BLUR = 'B', A_HOME = 'H', A_CROSS = 'Q' };
 enum { BG_AUTO, BG_PILLAR, BG_COVER, BG_STRETCH };
 
 static int   g_on;
@@ -114,9 +114,9 @@ static void scope_rule(uint32_t site, char side) {
     g_scopes[i].handle = cs_add_c(site, scope_pre, scope_post, (void *)(intptr_t)i, -20);
 }
 static char code_side(uint32_t ret) {
-    if (g_scope) return g_scope;
+    ret = (uint32_t)cs_real_ret(ret);     // a mod or the UI kit may have redirected the call
     for (int i = 0; i < g_ncode; i++) if (ret >= g_code[i].lo && ret <= g_code[i].hi) return g_code[i].side;
-    return 0;
+    return g_scope;
 }
 static void on_quad_add(const CmlHookCtx *c, void *user) {
     (void)user;
@@ -638,6 +638,14 @@ static char remap_group(uint8_t *v, uint32_t n, uint32_t stride) {
         } else if (g_nprop[g_cur] < MAX_PROP) g_prop[g_cur][g_nprop[g_cur]++] = cx;
         float t = (cx - 320.0f) / 166.0f;
         t = t < -1.0f ? -1.0f : t > 1.0f ? 1.0f : t;
+        dx = g_ox * (1.0f + g_hud * t);
+    }
+    if (act == A_HOME) {            // a row at the right edge whose chosen one slides over to head the page in the middle
+        float t = ((lo + hi) * 0.5f * kx - 148.0f) / 384.0f;
+        dx = g_ox * (1.0f + g_hud * (t < 0 ? 0 : t > 1 ? 1 : t));
+    } else if (act == A_CROSS) {    // a window that enters at the left edge and leaves over the right one: the 256 wide frame leads
+        static float t = -1;
+        if ((hi - lo) * kx > 250.0f) { t = lo * kx / 320.0f - 1.0f; t = t < -1 ? -1 : t > 1 ? 1 : t; }
         dx = g_ox * (1.0f + g_hud * t);
     }
     int vis = 1;

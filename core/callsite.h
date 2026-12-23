@@ -35,6 +35,7 @@ typedef void (*cs_post_fn)(uint32_t *regs, void *user);
 
 int  cs_find_calls(uintptr_t target, uintptr_t *out, int max);   // direct E8 sites in .text -> count
 uintptr_t cs_unique_site(uintptr_t target);                       // the one site, or 0 (none / several)
+uintptr_t cs_real_ret(uintptr_t ret);                             // a return address inside a redirected site's thunk → the one in the game's code
 int  cs_site_calls(uintptr_t site, uintptr_t target);             // site is an `E8` call of target (before any redirect)
 
 // Register a C pre/post on a site (creates the redirect on first use).  -> handle (0 = fail).
