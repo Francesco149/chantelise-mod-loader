@@ -1,3 +1,5 @@
+# Why the learned words move: 09dc0f80 a loader thread's handle; 09e6f6a8 DirectInput devices; 09e9eb94..f017 the 289 sound segments'
+# pointers, 09e9f258 DirectMusic; 09e6ddc8..ddc not named (window start-up, differs between two equal runs); 09e9ff10..18 the C runtime's copies of command line and environment (heap pointers).
 # cml lockstep volatile dwords: differ between two identical runs (pointers / handles / env).
 # Learned by `cml det --calibrate`; masked in the state hash + dump diff.
 00536f94

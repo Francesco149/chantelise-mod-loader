@@ -5,6 +5,7 @@
   HUD table yet), lockstep replays chantelise-foss's scenarios.
 - Lua side: `mod.game.scene`; `mod.ui.native` + `mod.config` pages done (`tests/lua/ui.lua`, `ui_display.lua`), mod `display` too; `store.lua`, `world.lua` are stubs.
 - Deck: the game is installed (same exe). Shared by D2 and M: `mkdir /mnt/ephemeral/chantelise-mod-loader/deck.lock` before use.
+- **G done** (2026-12-23): `docs/GRAPHICS.md` (what, numbers, limits), `docs/TESTING.md`. Left: the Deck's numbers for `backend=d3d9`; fishing gauge and staff-roll band not looked at in play.
 
 ## Pieces (one agent each; owner of files)
 | piece | what | files it owns |

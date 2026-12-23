@@ -13,7 +13,9 @@ Skinned models use eight vs.1.1 shaders. `core/d3d8to9/cml_vs_direct.cpp` turns 
 spirits were not drawn. Microsoft's runtime is stricter than wine and DXVK (`m4x3` wants the mask `.xyz`): test shader changes on Windows.
 
 ## Widescreen (`aspect=`)
-- **3D**: the 12 calls of `PerspectiveFovRH` get the real aspect (same vertical angle, more at the sides).
+- **3D**: the calls of `PerspectiveFovRH` get the real aspect (same vertical angle, more at the sides). The skinned models have a projection of their own, made on the loader thread, where
+  call-site callbacks do not run: there the aspect is patched into the code (`model_aspect()`). Without it bosses are a third too wide at 16:9.
+- Nothing pops in at the sides at 21:9: the game never drops anything for being beside the picture, only behind the eye or too deep.
 - **2D**: `core/wide.c` with the table `profiles/en-1.16/hud.txt`. Two kinds of rule: **by code** (the return address of `quad_add()`, or the call a widget is
   drawn in: exact, used for the HUD and the screens) and **by picture** (texture path; full-screen art). Try a table without a build: `cml_hud.txt` in the game folder + `mod.screen.reload_hud()`.
 - **Where is it on the screen?** All of the game's questions go through `on_screen()` (`0x478c80`): who can be aimed at, where a bubble points, where a mark is drawn. It is answered from the 4:3
@@ -42,3 +44,28 @@ spirits were not drawn. Microsoft's runtime is stricter than wine and DXVK (`m4x
 While the output is a window (`windowed`, `borderless`) nothing is reset: another swap chain, our targets, retail's three target textures (its own maker `0x464ec0`) and the aspect in the models' projection
 constant are replaced between two frames (`soft_apply()`, `mod.screen.applied()` counts). The blurred picture behind an open pause menu is carried over. Into, out of and within `exclusive` it goes through retail's lost-device path, which
 loads the whole scene again and leaves black behind an open pause menu. `soft_apply=0` forces that path.
+
+## Sizes and scale
+Sprites and effects are point-sampled pixel art drawn at any size: at 1080p with `scale=1` their pixels are uneven and crawl when they move, and leaves flicker. **`scale=2` is the best default**
+(even pixels, smooth edges, 0.3 ms more or less on a desktop card); 1 is for the Deck's battery or a weak chip. 3 and 4 add little.
+`display=exclusive` in a mode the display does not have falls back to `borderless`.
+
+## Cost
+Windows 11, real GPU, `fps=144`: 144 presents and 60.0 ticks a second, the shown moment moves 6.94 ms a present (deviation 0.00).
+
+| place | draws | a replay |
+|---|---|---|
+| town | 334 | 0.36 ms |
+| the plains (most of the places tried) | 1553 | 0.49 ms |
+| Volcanicrab | 207 | 0.12 ms |
+| Aeolian Wyvern | 524 | 0.26 ms |
+
+A live settings change: 2 to 21 ms without a Reset (once 120 ms on a loaded machine); through a Reset 300 ms (rest area of the forest, Windows) to 900 ms (town, wine).
+
+**Proton.** `backend=d3d8` runs on wined3d, which waits for its command thread at every skinned subset: the main thread takes a whole core in town (`STEAMDECK-baseline.md`); DXVK needs 26 %.
+`backend=d3d9` (default) goes to the system's d3d9, which is DXVK there. Read for anything that would make DXVK wait in a frame: no lock of a default-pool buffer, no read-back but for a screenshot, state reads
+(`GetTransform`, `GetTexture`, `GetLevelDesc`) answered by the CPU side; the recorder copies vertices and constants from the game's memory, never from the device. Not measured on the Deck yet.
+
+## Known limits
+- After thirteen or so different places entered by warps alone the game's own texture table is full and it stops at a message box (also with `backend=d3d8`); a scene change empties it. Only the test mod `tour` gets there.
+- During the after-image of a hit the picture runs at 60.

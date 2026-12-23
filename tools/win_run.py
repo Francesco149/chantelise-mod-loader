@@ -3,7 +3,7 @@
 
   tools/win_run.py TAG --mods perf [--save SHA] [--cfg k=v ...] [--modcfg mod.k=v ...] [--secs 90]
 
-A folder of its own, C:\\chf-rhost\\cml\\TAG (the game's files hard-linked from C:\\chf-rhost\\game), through the chf-rhost runner's queue;
+A folder of its own, C:\\cml-stage\\TAG (the game's files hard-linked from C:\\chf-rhost\\game), through the chf-rhost runner's queue;
 removed afterwards.  Ends when a mod writes done.txt.  Results: /mnt/ephemeral/chantelise-mod-loader/win/TAG.  Host: $RHOST_WIN (default win).
 """
 import argparse, os, shutil, subprocess, sys, time
@@ -36,7 +36,7 @@ def main():
         shutil.copytree(src or sys.exit(f"mod {m}?"), os.path.join(st, "mods", m))
     open(os.path.join(st, "cml_loader.cfg"), "w").write("".join(kv + "\n" for kv in ["mute=1"] + a.cfg))
     open(os.path.join(st, "cml_mods.cfg"), "w").write("".join(kv.replace("=", " = ", 1) + "\n" for kv in a.modcfg))
-    d, jid = f"{BASE}\\cml\\{a.tag}", f"cml-{a.tag}-{int(time.time())}"
+    d, jid = f"C:\\cml-stage\\{a.tag}", f"cml-{a.tag}-{int(time.time())}"
     print(ssh(f"""if ((Get-PSDrive C).Free -lt 30GB) {{ 'DISK LOW'; exit 9 }}
 Remove-Item -Recurse -Force '{d}' -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force '{d}' | Out-Null
 $g = '{BASE}\\game'
