@@ -70,4 +70,5 @@ A live settings change: 2 to 21 ms without a Reset (once 120 ms on a loaded mach
 
 ## Known limits
 - After thirteen or so different places entered by warps alone the game's own texture table is full and it stops at a message box (also with `backend=d3d8`); a scene change empties it. Only the test mod `tour` gets there.
+- Without a sound output (no audio device at all) the game itself dies at its start (`0x47b77e`, a volume call on nothing); not ours, not fixed yet.
 - During the after-image of a hit the picture runs at 60.

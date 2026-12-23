@@ -14,3 +14,5 @@
 09e88740-09e88760
 # "TOTAL …": the game prints its count of textures into this text each load; a recoloured or added picture counts
 09dbf21c-09dbf228
+# how many models were posed for drawing so far (posing.c): another eye sees others
+00539d48

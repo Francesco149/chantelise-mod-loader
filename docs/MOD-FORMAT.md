@@ -7,6 +7,16 @@ This file lists what exists for Chantelise; a row lands with its test. ✅ = wor
 ## mod.game.scene ✅
 `id()`, `name()` (title field staff_roll shop world_map pause crawl church), `loading()` (a loader thread runs: no file or texture calls).
 
+## Everything else at a glance
+Inherited unchanged unless a row below says so: `mod.on_tick on_frame on_present on_render log dir data_dir api_version loader_version edition packaging mem sym hook proc fs image setup`.
+
+| name | what |
+|---|---|
+| `mod.screen` | `info()` {out_w, out_h, scale, aspect, wide, display, vsync, backend}, `shot(path [, 'output' \| 'game'])`, `presents()`, `resets()`, `applied()` (live changes without a Reset), `reload_hud()`, `lose_device()` (test) |
+| `mod.gfx` | `apply{display, width, height, scale, aspect, fullbg, hud, vsync, refresh}` live, `wanted()` {…, pending}, `monitor()`, `modes()`; `interp()`, `interp_set{fps, census}`, `interp_trace(n)`, `interp_replay(alpha, path)` (tests) |
+| `mod.input` | also `key(vk) pressed(vk) mouse_pending() capture(on) mask() pad() consume(bits) inject(bits) block(vk, on)`, the bit tables `PAD` (the game's) and `XPAD` (the pad's) |
+| `mod.lockstep` | tests only: `active() frame() hash() dump(path) draw(on)` (`core/lockstep.h`) |
+
 ## Pads and mod.input ✅ (`tests/pads.sh`)
 The loader hands retail every DirectInput pad in the Xbox layout (`core/pads.c`; `padfix = 0` in `cml_loader.cfg` = as retail reads it). Retail takes Rx and Rz past ±900 for
 the camera buttons, whatever is bound; on a DualShock those are a trigger resting at −1000 and the stick's vertical: the endless spin. Which pair of axes is the triggers is

@@ -25,5 +25,6 @@ from `../recettear-mod-loader` (same EGS engine family); siblings: `../sotes-mod
 ## Commands
 - Build: `nix develop --command make -C core -j6` → `build/d3d8.dll`. Symbols: `python3 tools/symgen.py`.
 - `tools/cml up R [--mods a,b] [--save SHA|@fresh] [--movie SCENARIO [--end-at F]] [--cfg k=v …] [--modcfg mod.k=v …]`; `lua R 'expr'`, `shot R OUT.png`,
+  `replay R leg-16-palace [--mods …]` (whole recording = retail's end?), `tests/suite.py R` (all Lua tests, all mods), `tests/look.py R 1280x800 DIR` (every screen),
   `tap R "D . A .*60"`, `log R`, `test R tests/lua/x.lua`, `det SCENARIO --mods X` (render-only proof), `down R`. Scenarios = `../chantelise-foss/tests/scenarios`
   (a whole playthrough in legs), saves = `$CHF_EPHE/saves` by sha prefix.

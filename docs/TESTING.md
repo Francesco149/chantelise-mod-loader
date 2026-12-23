@@ -4,6 +4,10 @@ Everything runs the real exe under wine (`tools/cml`, silent, own prefix). Slow 
 
 | what | command |
 |---|---|
+| **every Lua test, all mods on** | `tests/suite.py R [--only a,b] [--alone]`: one line a script |
+| **every screen as a picture** | `tests/look.py R 1280x800 OUTDIR [--only title,town,field,pause,talk,shop,church,fall,map,disguise,fish,staff]` |
+| **a whole recording: does it end as retail did?** | `tools/cml replay R leg-16-palace … [--mods …]` (nothing drawn, ~250 ticks a second; prints save.dat's hash too). leg-01, leg-02 and other recordings that walk the pause menu: without `guide`, whose row shifts the cursor |
+| where two runs part | `--cfg trace=1 watch=VA,VA` → `trace.txt`; chantelise-foss `rhost.py run S --target wine --headless --extra "--log-every 1 --watch VA,VA"`; `tools/lockdiff.py A B` |
 | a scenario in widescreen | `tools/cml up R --movie shop --end-at 2160 --cfg width=854 height=480 aspect=fill` |
 | pictures + 2D inventory of a scenario | `--mods wide_inv`, `tests/mods/wide_inv/frames.txt` = frames, or `every 50`; `tools/sheet.py OUT.png IMG…` = contact sheet |
 | any place of the game | `--movie pause-pages --cut 290 --mods tour`, `tests/mods/tour/tour.txt` = `MAP WAIT NAME` a line (warps with the game's own function) |
@@ -21,6 +25,9 @@ Everything runs the real exe under wine (`tools/cml`, silent, own prefix). Slow 
 `det` compares the whole data section at the dumps, minus `tests/lockstep/volatile.txt` (pointers; learned by `--calibrate`) and, when the sides' cfg differ, `env-size.txt` (fields that
 hold the picture's size or aspect). For the interpolation, which is off under lockstep, `--mods interp_every --cfg interp_census=1` replays each tick three times. Do not edit a test
 mod's `*.txt` while a `det` runs: each side copies it.
+
+Proven 2026-12-23 with `cml replay` (same `rand()` and scene at the last tick as in retail): without mods leg-16-palace (40575 ticks), leg-02-town-terran1 (26784); all five mods, an outfit on: shop, title-pages,
+pause-pages, map-teller, leg-15-town-ch5, leg-09, leg-10, leg-16; without the guide's menu row: leg-01 (18369, its save.dat byte for byte the vanilla one), leg-18.
 
 Proven identical 2026-12-23: 4:3 against 16:9 over `pause-pages shop title-pages leg-15-town-ch5 map-teller` and the Volcanicrab fight (`--base tour`); replays over `shop` and the same fight.
 Short scenarios: `title-pages`, `pause-pages`, `shop`, `map-teller`, `leg-15-town-ch5`, `title-newgame-rd` (1000 to 2200 frames).
