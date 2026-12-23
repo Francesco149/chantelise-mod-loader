@@ -18,6 +18,7 @@ Everything runs the real exe under wine (`tools/cml`, silent, own prefix). Slow 
 | even motion below 60 Hz, pictures and numbers | `tests/even.py [--hz 30,40,45,50] [--keep DIR] [--run R]`: retail under lockstep, the ticks such a display shows, `even=0` against `even=1` |
 | even motion, live | `tests/suite.py R --only even` (`tests/lua/even.lua`: in the field, `pace=40`; cap found, off and on, device reset) |
 | Windows, real GPU, muted | `tools/win_run.py TAG --mods perf --modcfg perf.maps=0,1,28 --cfg width=1280 height=720 aspect=fill fps=144 vsync=off` (presents, ticks, ms a replay, pictures) |
+| high-refresh pacing on a real GPU | `tools/win_run.py TAG --mods … --cfg width=854 height=480 aspect=fill fps=144 vsync=off --test tests/lua/to_field.lua tests/lua/interp.lua` |
 | the same with `cml test` files, beside a script, with chante.ini lines | `tools/win_run.py TAG --test tests/lua/win_modes.lua --screen …`, `--during tests/win_alttab.ps1`, `--ini winmode=0` |
 | Windows, the release as a player gets it | `tools/win_launcher.py TAG [--name "Für Élise 妖精"] [--readonly] [--old DLL]`: set up, play, uninstall, folder compared; `tools/win_ui.py`: the launcher's window, clicked and photographed |
 | Windows, the Steam exe | `tools/win_steam.py TAG`: in Steam's folder, which ends exactly as it was |
