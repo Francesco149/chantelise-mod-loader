@@ -18,7 +18,7 @@ What it does (nothing outside the game folder and its Proton prefix is touched):
      in the latest GitHub release; the game exe is never modified;
   3. installs the chosen mods from the chantelise-mods registry (every file sha256-checked) and records them in
      cml_installed.json, the same manifest the Windows launcher keeps;
-  4. writes Deck defaults to cml_loader.cfg if there is none (borderless at the screen's size, low-refresh pacing +
+  4. writes Deck defaults to cml_loader.cfg if there is none (borderless + widescreen at the screen's size, low-refresh pacing +
      power saver);
   5. tells Proton to load the game folder's d3d8.dll (a per-exe DLL override in the game's Proton prefix, like the
      ones Proton ships for other games) — no launch options needed.  The prefix exists after the game ran once.
@@ -48,6 +48,7 @@ REG_VAL = '"d3d8"="native,builtin"'
 DECK_CFG = """# cml_loader.cfg — Chantelise Mod Loader settings, written by steamdeck/install.py (edit freely; it is kept on
 # reinstall).  Keys: loader.toml in the mod-loader repo.
 display=borderless
+aspect=fill
 vsync=on
 # for a display slower than 60 Hz (the Deck's refresh slider, Steam's frame limiter): auto keeps the game at full speed
 pace=auto
@@ -111,7 +112,7 @@ def find_game(override=None):
         game = os.path.join(lib, "steamapps", "common", m.group(1) if m else "Chantelise")
         if os.path.isfile(os.path.join(game, EXE)):
             return game, lib
-    die("Chantelise (Steam app 70400) is not installed in any Steam library found "
+    die("Chantelise (Steam app 70420) is not installed in any Steam library found "
         f"({', '.join(libraries()) or 'none'}); install it, or pass --game DIR")
 
 

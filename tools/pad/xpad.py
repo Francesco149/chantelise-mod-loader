@@ -9,6 +9,7 @@ A B X Y LB RB Back Start L3 R3 = 0..9 — the same order Steam Input's virtual p
   echo 'press START 300' > FIFO       # hold a button N ms
   echo 'hold LB' > FIFO / 'release LB'
   echo 'axis RX 32767' > FIFO         # LX LY RX RY: -32768..32767 (evdev Y = down +); LT RT: 0..255; HX HY (d-pad) -1..1
+  echo 'wait 500' > FIFO ; echo 'done PATH' > FIFO   # pause; create PATH once everything before it is through
   echo 'quit' > FIFO
 
 Needs write access to /dev/uinput (group `input` on maximus).  Create the pad BEFORE the game starts: retail
@@ -67,6 +68,10 @@ def run(pad, line):
             time.sleep(int(w[2]) / 1000 if len(w) > 2 else 0.2)
         if cmd != "hold":
             pad.write(e.EV_KEY, b, 0); pad.syn()
+    elif cmd == "wait":
+        time.sleep(int(w[1]) / 1000)
+    elif cmd == "done":     # everything before it is through: `deck pad` waits for this file
+        open(w[1], "w").close()
     elif cmd == "axis":
         pad.write(e.EV_ABS, AXIS[w[1].upper()], int(w[2])); pad.syn()
     else:

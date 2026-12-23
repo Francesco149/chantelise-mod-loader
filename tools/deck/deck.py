@@ -3,7 +3,9 @@
 
   tools/deck/deck shot [OUT.png]            # gamescope screenshot of what the panel shows (default /tmp/deck.png)
   tools/deck/deck key KEY[:MS] ...          # virtual keyboard taps (uinput, root): enter, z, x, up, f10, ... ; :MS = hold
-  tools/deck/deck launch [APPID] [--option N]  # steam://rungameid; answers Steam's launch-option chooser (N = row)
+  tools/deck/deck pad CMD ...               # a virtual Xbox pad (tools/pad/xpad.py, root): "A" "START:300" "RX=32767" "wait:500"
+                                            #   "hold:LB" "release:LB"; stays until `pad stop`: Steam shows it as an external pad
+  tools/deck/deck launch [APPID] [--chooser]  # start the game past Steam's launch chooser (--chooser: as the library tile does)
   tools/deck/deck stop                      # kill the running game (wineserver/proton of the game, not Steam)
   tools/deck/deck refresh [HZ|reset]        # panel refresh (40..60 LCD, 45..90 OLED): gamescope refresh cycle; prints the DRM mode
   tools/deck/deck fpslimit [N|0]            # the GAMESCOPE_FPS_LIMIT root atom (no effect measured; refresh N limits)
@@ -86,6 +88,45 @@ def cmd_key(a):
 
 
 
+def cmd_pad(a):
+    lines, budget = [], 5.0
+    for t in a.cmds:
+        k, _, v = t.partition(":")
+        if k == "wait":
+            lines.append(f"wait {int(v)}"); budget += int(v) / 1000
+        elif k in ("hold", "release"):
+            lines.append(f"{k} {v}")
+        elif "=" in t:
+            lines.append("axis " + t.replace("=", " "))
+        elif t == "stop":
+            lines.append("quit")
+        else:
+            lines += [f"press {k} {int(v or 120)}", "wait 150"]; budget += int(v or 120) / 1000 + 0.15
+    src = open(os.path.join(HERE, "..", "pad", "xpad.py")).read()
+    r = ssh("root", f"""
+F=/tmp/deck_pad.fifo
+if ! [ -f /tmp/deck_pad.pid ] || ! kill -0 "$(cat /tmp/deck_pad.pid)" 2>/dev/null; then
+  [ "{a.cmds[0]}" = stop ] && {{ echo 'not running'; exit 0; }}
+  rm -f $F
+  cat > /tmp/deck_xpad.py <<'PADEOF'
+{src}
+PADEOF
+  nohup python3 /tmp/deck_xpad.py serve $F >/tmp/deck_pad.log 2>&1 &
+  echo $! > /tmp/deck_pad.pid
+  for i in $(seq 50); do [ -p $F ] && break; sleep 0.1; done
+  sleep 3   # Steam adopts the new pad
+fi
+rm -f /tmp/deck_pad.done
+printf '%s\n' {' '.join("'" + l + "'" for l in lines)} 'done /tmp/deck_pad.done' > $F
+[ "{a.cmds[-1]}" = stop ] && {{ sleep 0.5; rm -f /tmp/deck_pad.pid; echo stopped; exit 0; }}
+for i in $(seq {int(budget * 10)}); do [ -f /tmp/deck_pad.done ] && break; sleep 0.1; done
+""", timeout=budget + 40)
+    if r.returncode:
+        sys.exit(r.stderr)
+    if r.stdout.strip():
+        print(r.stdout.strip())
+
+
 def game_running(game="chantelise.exe"):
     r = ssh("deck", f"pgrep -f -i 'common/.*/{game}' | head -1")
     return bool(r.stdout.strip())
@@ -94,24 +135,16 @@ def game_running(game="chantelise.exe"):
 def cmd_launch(a):
     if game_running(a.exe):
         sys.exit("deck: the game is already running (deck stop first)")
-    for attempt in range(3):
-        ssh("deck", ENV + f"timeout 20 steam -ifrunning steam://rungameid/{a.appid} >/dev/null 2>&1", check=False)  # foreground: a backgrounded call dies with the ssh session
-        if a.option is None:
-            break
-        # Steam's launch-option chooser: row N, then "Ask me each time" (keeps the owner's chooser).  The chooser can
-        # take a few seconds; a keypress before it is up is lost, so verify the process and retry from a clean state.
-        time.sleep(6)
-        inject("key", ["down"] * a.option + ["return:150", "wait:1500", "down", "return:150"])
-        for _ in range(15):
-            time.sleep(2)
-            if game_running(a.exe):
-                print(f"launched {a.appid} (attempt {attempt + 1})")
-                return
-        inject("key", ["esc", "wait:600", "esc", "wait:600", "esc"])
-        time.sleep(2)
-    else:
-        sys.exit("deck: launch failed (no game process after 3 attempts; deck shot to look)")
-    print("launched", a.appid)
+    # …/default = the first launch option, without Steam's chooser.  In the foreground: a backgrounded call dies with ssh
+    url = f"steam://launch/{a.appid}/default" if not a.chooser else f"steam://rungameid/{a.appid}"
+    ssh("deck", ENV + f"timeout 20 steam -ifrunning {url} >/dev/null 2>&1")
+    if a.chooser:
+        return print("asked Steam; its chooser is up (deck shot)")
+    for _ in range(30):
+        time.sleep(1)
+        if game_running(a.exe):
+            return print("launched", a.appid)
+    sys.exit("deck: no game process after 30 s (deck shot to look)")
 
 
 def cmd_stop(a):
@@ -423,8 +456,9 @@ def main():
     s = p.add_subparsers(dest="cmd", required=True)
     x = s.add_parser("shot"); x.add_argument("out", nargs="?"); x.set_defaults(f=cmd_shot)
     x = s.add_parser("key"); x.add_argument("keys", nargs="+"); x.set_defaults(f=cmd_key)
+    x = s.add_parser("pad"); x.add_argument("cmds", nargs="+"); x.set_defaults(f=cmd_pad)
     x = s.add_parser("launch"); x.add_argument("appid", nargs="?", default="70420")
-    x.add_argument("--option", type=int); x.add_argument("--exe", default="chantelise.exe"); x.set_defaults(f=cmd_launch)
+    x.add_argument("--chooser", action="store_true"); x.add_argument("--exe", default="chantelise.exe"); x.set_defaults(f=cmd_launch)
     x = s.add_parser("stop"); x.add_argument("--game", default="Chantelise"); x.add_argument("--appid", default="70420")
     x.set_defaults(f=cmd_stop)
     x = s.add_parser("refresh"); x.add_argument("hz", nargs="?"); x.set_defaults(f=cmd_refresh)
