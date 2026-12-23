@@ -129,3 +129,21 @@ int config_mod_flush(int force) {
     if (rc == 0) g_mod_dirty = 0;
     return rc;
 }
+
+// the recovery screen: the loader's own settings and the display mod's back to the defaults (the old file is kept)
+void config_reset_display(void) {
+    char a[MAX_PATH], b[MAX_PATH + 8];
+    _snprintf(a, MAX_PATH, "%scml_loader.cfg", g_cfg_dir); a[MAX_PATH - 1] = 0;
+    _snprintf(b, sizeof b, "%s.bak", a);
+    if (GetFileAttributesA(a) != INVALID_FILE_ATTRIBUTES && !MoveFileExA(a, b, MOVEFILE_REPLACE_EXISTING))
+        ml_log("[cfg] could not move cml_loader.cfg aside (%lu)", GetLastError());
+    g_nkv = 0;
+    int n = 0;
+    for (int i = 0; i < g_nmod; i++) {
+        if (!strncmp(g_mod[i].key, "display.", 8) || !strncmp(g_mod[i].key, "loader.", 7)) continue;
+        if (n != i) g_mod[n] = g_mod[i];
+        n++;
+    }
+    if (n != g_nmod) { g_nmod = n; g_mod_dirty = 1; config_mod_flush(1); }
+    ml_log("[cfg] loader + display settings reset (the old file: cml_loader.cfg.bak)");
+}

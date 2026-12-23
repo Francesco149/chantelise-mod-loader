@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "bootui.h"
+#include "bootguard.h"
 #include "engine.h"
 #include "loader_internal.h"
 #include "config.h"
@@ -29,7 +30,7 @@
 #define C_WARN  RGB(230, 160, 70)
 #define C_TRACK RGB(60, 48, 36)
 
-enum { SCR_NONE, SCR_LOAD, SCR_ASK, SCR_PROG, SCR_NOTE };
+enum { SCR_NONE, SCR_LOAD, SCR_ASK, SCR_PROG, SCR_NOTE, SCR_RECOVER };
 enum { PH_OFF, PH_GDI, PH_DEV };
 
 typedef struct { RECT r; int id; } Btn;
@@ -57,6 +58,8 @@ static struct {
     // modal screens
     BootAsk ask;
     char    note_title[200], note_body[1200];
+    int     rec_fails;
+    char    rec_stage[160];
     char    prog_title[200], prog_text[260];
     double  prog_frac;
     DWORD   prog_last;
@@ -296,6 +299,31 @@ static void draw_note(void) {
     B.nbtn = 0;
     note_layout(1, y0);
 }
+static int recover_layout(int draw, int y0) {
+    int W = S(1000);
+    if (W > B.w - S(80)) W = B.w - S(80);
+    int x = (B.w - W) / 2, y = y0;
+    char line[500];
+    y += text(draw, x, y, W, "THE GAME DIDN'T FINISH STARTING", 17, 1, C_WARN, DT_LEFT | DT_SINGLELINE) + S(6);
+    _snprintf(line, sizeof line, "The last %d starts stopped before the title screen", B.rec_fails); line[sizeof line - 1] = 0;
+    y += text(draw, x, y, W, line, 32, 1, C_TEXT, DT_LEFT | DT_WORDBREAK) + S(14);
+    _snprintf(line, sizeof line, "%s%s%sYour saves are not touched by any of these.", B.rec_stage[0] ? "It stopped at: " : "", B.rec_stage,
+              B.rec_stage[0] ? "\n" : "");
+    line[sizeof line - 1] = 0;
+    y += card(draw, x, y, W, NULL, 0, 0, line, 20, C_ROW) + S(20);
+    y += row_btn(draw, 0, BOOT_NOMODS, x, y, W, "Start without mods", "just this time", 1) + S(12);
+    y += row_btn(draw, 1, BOOT_RESET, x, y, W, "Reset the loader's settings", "display and loader settings back to the recommended ones; mods stay", 0) + S(12);
+    y += row_btn(draw, 2, BOOT_RETRY, x, y, W, "Try again", "start as it is", 0) + S(16);
+    y += text(draw, x, y, W, "D-pad / arrow keys: move      A / Enter: choose      Mouse or touch: click", 15, 0, C_DIM,
+              DT_CENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    return y - y0;
+}
+static void draw_recover(void) {
+    int hgt = recover_layout(0, 0), y0 = (B.h - hgt) / 2;
+    if (y0 < S(16)) y0 = S(16);
+    B.nbtn = 0;
+    recover_layout(1, y0);
+}
 static void draw_prog(void) {
     int W = S(900);
     if (W > B.w - S(80)) W = B.w - S(80);
@@ -325,6 +353,7 @@ static void render(void) {
     switch (B.screen) {
     case SCR_ASK:  draw_ask(); break;
     case SCR_NOTE: draw_note(); break;
+    case SCR_RECOVER: draw_recover(); break;
     case SCR_PROG: draw_prog(); break;
     default:       draw_load(); break;
     }
@@ -406,6 +435,7 @@ static LRESULT CALLBACK boot_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (B.phase == PH_GDI) show();
         break;
     }
+    if (m == WM_CLOSE && !B.modal) bootguard_clean();              // the player closes the game: not a failed start
     if (B.modal) {
         switch (m) {
         case WM_SETCURSOR:
@@ -484,6 +514,7 @@ void bootui_status(const char *fmt, ...) {
     va_list ap; va_start(ap, fmt); _vsnprintf(B.status, sizeof B.status, fmt, ap); va_end(ap);
     B.status[sizeof B.status - 1] = 0;
     bootui_mark("%s", B.status);
+    bootguard_stage(B.status);
     if (!B.splash || B.modal) return;
     B.anim++;
     B.last_pulse = GetTickCount();
@@ -553,6 +584,7 @@ static int modal(int screen, int focus) {
     int phase0 = B.phase, screen0 = B.screen;
     B.phase = PH_GDI; B.screen = screen; B.focus = focus; B.result = -1; B.down = -1; B.repost_close = 0;
     B.modal = 1; B.modal_t0 = GetTickCount();
+    bootguard_question(1);
     B.cursor_ups = 0;
     while (ShowCursor(TRUE) < 0 && B.cursor_ups < 8) B.cursor_ups++;
     B.cursor_ups++;
@@ -566,6 +598,7 @@ static int modal(int screen, int focus) {
         MsgWaitForMultipleObjects(0, NULL, FALSE, 15, QS_ALLINPUT);
     }
     for (int i = 0; i < B.cursor_ups; i++) ShowCursor(FALSE);
+    bootguard_question(0);
     B.modal = 0;
     B.nbtn = 0;
     B.phase = phase0; B.screen = screen0;
@@ -578,6 +611,12 @@ int bootui_ask(const BootAsk *q) {
     B.ask = *q;
     int r = modal(SCR_ASK, 1);                              // the cursor starts on "Not now"
     return r == 1;
+}
+int bootui_recover(int fails, const char *stage) {
+    B.rec_fails = fails;
+    _snprintf(B.rec_stage, sizeof B.rec_stage, "%s", stage); B.rec_stage[sizeof B.rec_stage - 1] = 0;
+    int r = modal(SCR_RECOVER, 0);
+    return r < 0 ? BOOT_RETRY : r;
 }
 void bootui_note(const char *title, const char *body) {
     _snprintf(B.note_title, sizeof B.note_title, "%s", title); B.note_title[sizeof B.note_title - 1] = 0;

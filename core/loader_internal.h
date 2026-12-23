@@ -9,7 +9,7 @@
 #include <windows.h>
 
 #define CML_ML_NAME    "Chantelise Mod Loader"
-#define CML_ML_VERSION "0.7.1"           // loader host version (mod.loader_version)
+#define CML_ML_VERSION "0.1.0"           // loader host version (mod.loader_version)
 
 // The mod API version — the loader<->mod contract, MAJOR.MINOR, independent of the host version.
 // MAJOR bumps on a breaking change; MINOR on an additive one.  A mod declares what it needs in

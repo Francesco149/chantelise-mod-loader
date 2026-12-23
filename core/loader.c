@@ -38,6 +38,7 @@
 #include "bgmloop.h"
 #include "setup.h"
 #include "bootui.h"
+#include "bootguard.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -230,6 +231,8 @@ static int safe_boot_held(void) {
 
 // ── bring-up (first Direct3DCreate8, main thread) ────────────────────────────
 static int g_up, g_known;
+// Read by the launcher (launcher/core/src/gamedir.rs): it never puts an older loader over a newer one.  Keep the form.
+const char cml_version_mark[] __attribute__((used)) = "cml_loader_version=" CML_ML_VERSION ";";
 
 // Part 1: what must be known before anything is shown or loaded.  Returns 1 = the loader runs (not disabled, not safe boot).
 static int bring_up_early(void) {
@@ -247,6 +250,15 @@ static int bring_up_early(void) {
         ml_log("[loader] safe boot — pure passthrough, no mods this run");
         return 0;
     }
+    if (config_get_bool("lockstep", 0)) return 1;
+    bootguard_init();
+    if (bootguard_tripped()) {            // the last starts never got to the title
+        int r = bootui_recover(bootguard_fails(), bootguard_last_stage());
+        ml_log("[boot] the player chose: %s", r == BOOT_NOMODS ? "without mods" : r == BOOT_RESET ? "reset the loader's settings" : "try again");
+        if (r == BOOT_NOMODS) { g_safe = 1; bootui_close(); return 0; }
+        if (r == BOOT_RESET) config_reset_display();
+    }
+    bootguard_starting();
     return 1;
 }
 // Part 2 (the window already has its final size: gfx_bringup ran): Lua, mods (+ their first-time setup screens), hooks.

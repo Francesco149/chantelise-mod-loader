@@ -19,4 +19,6 @@ const char *config_mod_get(const char *nskey);                  // stored value,
 void        config_mod_set(const char *nskey, const char *val); // set/replace in memory + mark dirty (no write)
 int         config_mod_flush(int force);                        // debounced write: dirty && (force || idle) -> rewrite
 
+void config_reset_display(void);   // cml_loader.cfg → .bak, display.* / loader.* dropped from cml_mods.cfg
+
 #endif

@@ -38,6 +38,9 @@ typedef struct {
     const char *summary;   // what the mod says its setup does
 } BootAsk;
 int  bootui_ask(const BootAsk *q);                          // 1 = run the setup, 0 = not now
+// The last starts never reached the title (bootguard.h): ask how to start.  stage = what the last one was doing.
+enum { BOOT_RETRY = 0, BOOT_NOMODS = 1, BOOT_RESET = 2 };
+int  bootui_recover(int fails, const char *stage);
 void bootui_progress_open(const char *title);               // "Setting up …"
 void bootui_progress(double frac, const char *text);        // frac < 0 = keep; text NULL = keep
 void bootui_progress_close(void);

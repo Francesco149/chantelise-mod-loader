@@ -270,6 +270,9 @@ def cmd_up(a):
     shutil.copy(os.path.join(STAGED, "chante.ini"), d)
     if getattr(a, "ini", None):
         set_ini(os.path.join(d, "chante.ini"), a.ini)
+    for it in a.put or []:                    # small files for a test (a boot state, a cfg)
+        n, _, txt = it.partition("=")
+        open(os.path.join(d, n), "w").write(txt.replace("\\n", "\n"))
     try:
         os.link(exe_src, os.path.join(d, "chantelise.exe"))      # hard link: the app dir stays the run dir
     except OSError:
@@ -750,6 +753,7 @@ def main():
     p = sp.add_parser("up"); p.add_argument("run"); p.add_argument("--exe", default="unpacked")
     p.add_argument("--mods"); p.add_argument("--save"); p.add_argument("--cfg", nargs="*")
     p.add_argument("--modcfg", nargs="*", help="cml_mods.cfg <modid>.<key>=v (per-mod saved settings)")
+    p.add_argument("--put", nargs="*", help="NAME=TEXT: a file in the game dir before the start (\\n = newline)")
     p.add_argument("--ini", nargs="*", help="chante.ini <section>.<key>=v (e.g. option.pad18=51; 'pad=recommended' = "
                    "the launcher's recommended pad layout)")
     p.add_argument("--keep-modcfg", action="store_true", help="keep the run dir's cml_mods.cfg (restart persistence)")
