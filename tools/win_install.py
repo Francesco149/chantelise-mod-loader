@@ -86,7 +86,7 @@ foreach ($f in 'bmpdata.bin','lnkdatas.bin','locdatas.bin','chante.ini','chan_op
     stage = "/mnt/ephemeral/chantelise-mod-loader/win/install"
     subprocess.run(["rm", "-rf", stage]); os.makedirs(os.path.join(stage, "mods"))
     subprocess.run(["cp", dll, stage], check=True)
-    repo = os.path.join(stage, "..", "install-mods"); shutil.rmtree(repo, ignore_errors=True)   # HEAD: others may be editing the checkout
+    repo = stage + "-mods"; shutil.rmtree(repo, ignore_errors=True)   # HEAD: others may be editing the checkout
     subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + w.MODS_REPO, repo], check=True)
     MODS = os.path.join(repo, "mods")
     names = sorted(n for n in os.listdir(MODS) if os.path.isfile(os.path.join(MODS, n, "mod.toml")))
