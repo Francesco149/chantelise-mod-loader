@@ -16,8 +16,8 @@ spirits were not drawn. Microsoft's runtime is stricter than wine and DXVK (`m4x
 - **3D**: the 12 calls of `PerspectiveFovRH` get the real aspect (same vertical angle, more at the sides).
 - **2D**: `core/wide.c` with the table `profiles/en-1.16/hud.txt`. Two kinds of rule: **by code** (the return address of `quad_add()`, or the call a widget is
   drawn in: exact, used for the HUD and the screens) and **by picture** (texture path; full-screen art). Try a table without a build: `cml_hud.txt` in the game folder + `mod.screen.reload_hud()`.
-- **Marks on things in the world** (rings, "!", gauges, numbers, sun, flare): `on_screen()` (`0x478c80`) is widened at its seven call sites in drawing code only. Its four callers in
-  the logic (who can be aimed at, where a bubble points) still get 4:3 numbers; the bubble's x is widened while `speech_draw()` runs and put back.
+- **Where is it on the screen?** All of the game's questions go through `on_screen()` (`0x478c80`): who can be aimed at, where a bubble points, where a mark is drawn. It is answered from the 4:3
+  projection retail would have made (`pre_project()`), bit for bit. As the picture only grows at the sides, the same number is right for marks (rings, "!", gauges, numbers, sun, flare) in the wide picture.
 
 | picture | in widescreen | why |
 |---|---|---|

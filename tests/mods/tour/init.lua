@@ -1,6 +1,7 @@
 -- tests/mods/tour — walk through places: one line of tour.txt each: MAP WAIT [NAME] = warp to map number MAP (0..44,
 -- chantelise-foss docs/engine/maps.md) with the game's own map_warp(), wait until it is loaded and WAIT more frames, shoot.
 -- `shots N STEP` after a map line = N pictures STEP frames apart.  Starts at frame `from` (--modcfg tour.from=300), in the field.
+-- (mod.dir .. "tour.txt")
 local ffi = require("ffi")
 local warp = ffi.cast("void(__cdecl*)(int, int, int)", 0x458c70)
 local list, i, from = {}, 1, tonumber(mod.config.get("from")) or 300

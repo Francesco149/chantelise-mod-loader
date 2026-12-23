@@ -204,29 +204,41 @@ int wide_take_clear(long rects[8]) {
     return 2;
 }
 
+// The projection gets the real aspect.  What retail would have made of it is kept: every question the game asks about a place on
+// the screen goes through on_screen(), which reads EN_PROJ, and is answered from that 4:3 matrix, bit for bit.  Since the picture
+// only grows at the sides, that answer is also the right place for a mark, counted from the middle of the 640 units.
+typedef void *(__stdcall *persp_fn)(float *, float, float, float, float);
+static float g_p00_43, g_p00_wide;
+static int g_p00_cap;
 static int pre_persp(uint32_t *regs, void *user) {
     (void)user;
+    g_p00_cap = 0;
     if (!g_on) return 0;
-    float *aspect = (float *)(uintptr_t)(regs[CML_R_ESP] + 8);
-    if (fabsf(*aspect - 4.0f / 3.0f) < 1e-4f) *aspect = (float)g_gfx.game_w / (float)g_gfx.game_h;
+    float *a = (float *)(uintptr_t)regs[CML_R_ESP];     // out, fovy, aspect, zn, zf
+    if (fabsf(a[2] - 4.0f / 3.0f) >= 1e-4f) return 0;
+    if (*(uint32_t *)a == EN_PROJ) {
+        float m[16];
+        ((persp_fn)EN_PERSPECTIVE)(m, a[1], a[2], a[3], a[4]);
+        g_p00_43 = m[0]; g_p00_cap = 1;
+    }
+    a[2] = (float)g_gfx.game_w / (float)g_gfx.game_h;
     return 0;
 }
-// on_screen() called by drawing code only: what the logic asks (who stands in the picture, where a bubble points) stays 4:3
-static void post_on_screen(uint32_t *regs, void *user) {
-    (void)user;
-    if (!g_on) return;
-    float *out = ((float **)(uintptr_t)regs[CML_R_ESP])[3];
-    if (out) { out[0] = 320.0f + (out[0] - 320.0f) * g_sx; g_census[7]++; }
-}
-// the speech bubble: logic put its tail at the speaker's 4:3 place; widened while it is drawn, then put back
-static float g_speech_x;
-static int speech_pre(uint32_t *regs, void *user) {
+static void post_persp(uint32_t *regs, void *user) {
     (void)regs; (void)user;
-    g_speech_x = EN_F32(EN_SPEECH_X);
-    if (g_on) EN_F32(EN_SPEECH_X) = 320.0f + (g_speech_x - 320.0f) * g_sx;
+    if (g_p00_cap) g_p00_wide = EN_F32(EN_PROJ);
+}
+static int g_p00_put;
+static int pre_project(uint32_t *regs, void *user) {
+    (void)regs; (void)user;
+    g_p00_put = g_on && g_p00_43 != 0 && EN_F32(EN_PROJ) == g_p00_wide;
+    if (g_p00_put) { EN_F32(EN_PROJ) = g_p00_43; g_census[7]++; }
     return 0;
 }
-static void speech_post(uint32_t *regs, void *user) { (void)regs; (void)user; if (g_on) EN_F32(EN_SPEECH_X) = g_speech_x; }
+static void post_project(uint32_t *regs, void *user) {
+    (void)regs; (void)user;
+    if (g_p00_put) EN_F32(EN_PROJ) = g_p00_wide;
+}
 
 static int g_rules_loaded, g_nsites, g_oksites, g_okp;
 
@@ -238,9 +250,9 @@ void wide_configure(void) {
     if (!g_rules_loaded) { load_rules(); g_rules_loaded = 1; }   // at 4:3 too: the interpolation asks which quads sit on something in the world
     if (!g_on) { g_need_clear = 0; g_covered = 0; }
     ml_log("[wide] %s: aspect %.4f: view %dx%d in target %dx%d (offset %.1f, stretch %.4f); projection sites %d/%d, "
-           "marker sites %d; full-width images %s; hud %d%%; clip2d %d", g_on ? "ON" : "off",
+           "on_screen() 4:3 %s; full-width images %s; hud %d%%; clip2d %d", g_on ? "ON" : "off",
            (double)g_gfx.game_w / g_gfx.game_h, g_gfx.view_w, g_gfx.game_h, g_gfx.game_w, g_gfx.game_h, (double)g_ox,
-           (double)g_sx, g_oksites, g_nsites, g_okp,
+           (double)g_sx, g_oksites, g_nsites, g_okp ? "ok" : "FAILED",
            (const char *[]){"auto", "pillarboxed", "cover", "stretched"}[g_fullbg], (int)(g_hud * 100 + 0.5f), g_clip);
 }
 
@@ -266,11 +278,9 @@ void wide_install(void) {
     // the hooks always go in (a no-op while the picture is 4:3), so the aspect can change live (mod.gfx.apply)
     uintptr_t sites[64];
     g_nsites = cs_find_calls(EN_PERSPECTIVE, sites, 64);
-    for (int i = 0; i < g_nsites && i < 64; i++) g_oksites += cs_add_c(sites[i], pre_persp, NULL, NULL, -10) != 0;
-    static const uint32_t marks[] = EN_ON_SCREEN_DRAW;
-    for (unsigned i = 0; i < sizeof marks / sizeof *marks; i++)
-        if (cs_site_calls(marks[i], EN_ON_SCREEN)) g_okp += cs_add_c(marks[i], NULL, post_on_screen, NULL, -10) != 0;
-    cs_add_c(EN_SPEECH_SITE, speech_pre, speech_post, NULL, -10);
+    for (int i = 0; i < g_nsites && i < 64; i++) g_oksites += cs_add_c(sites[i], pre_persp, post_persp, NULL, -10) != 0;
+    uintptr_t ps = cs_unique_site(EN_PROJECT);
+    g_okp = ps && cs_add_c(ps, pre_project, post_project, NULL, -10);
     hooks_entry_c(EN_QUAD_ADD, on_quad_add, NULL);
     hooks_entry_c(EN_QUAD_WHOLE, on_quad_add, NULL);
     hooks_entry_c(EN_QUAD_TURNED, on_quad_turned, NULL);

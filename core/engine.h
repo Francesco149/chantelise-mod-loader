@@ -75,11 +75,7 @@
 #define EN_MULTIPLY     0x4806e0u
 #define EN_PERSPECTIVE  0x481733u     // D3DXMatrixPerspectiveFovRH(out, fovy, aspect, zn, zf); 12 call sites, all 4:3
 #define EN_ON_SCREEN    0x478c80u     // int __cdecl (x, y, z, out[3]): world → 640 × 480; out[2] int, < 0 = in front
-#define EN_ON_SCREEN_DRAW { 0x406d74u, 0x406e28u, 0x4082d5u, 0x4084dcu, 0x40863au, 0x4088b1u, 0x40934cu }  // … its call sites in drawing code:
-                                      // sun, sun with flare, lock-on rings, "!" over her, "!" over actors, gauges, numbers.  The other
-                                      // four (0x449158 0x44bccb 0x4768bd: where a bubble points; 0x46eb44: who can be aimed at) are logic
-#define EN_SPEECH_SITE  0x45a5e7u     // the one call of speech_draw()
-#define EN_SPEECH_X     0x57cda4u     // float: where the bubble's tail points, 640 x 480 (written by logic)
+#define EN_PROJECT      0x478d70u     // … its inner part, one call site: (out[3], in[3], view); reads EN_PROJ
 
 // ── the 2D batch ──
 #define EN_QUADS        0x539d88u     // vertices of 32 bytes: x y z rhw diffuse specular u v

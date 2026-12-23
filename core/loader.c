@@ -235,9 +235,11 @@ static int g_up, g_known;
 const char cml_version_mark[] __attribute__((used)) = "cml_loader_version=" CML_ML_VERSION ";";
 
 // Part 1: what must be known before anything is shown or loaded.  Returns 1 = the loader runs (not disabled, not safe boot).
+void mute_bringup(void);   // mute.c
 static int bring_up_early(void) {
     g_up = 1;
     cfg_once();
+    mute_bringup();
     mem_init();
     g_known = edition_detect();
     ml_log("[loader] bring-up on thread %lu — edition %s (%s)", (unsigned long)GetCurrentThreadId(), edition_tag(),
