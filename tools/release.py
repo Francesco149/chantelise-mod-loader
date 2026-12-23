@@ -32,7 +32,8 @@ Mods for Chantelise - A Tale of Two Sisters (Steam).  You need your own copy of 
 Install (Windows)
   1. Unzip this folder anywhere (not inside the game folder).
   2. Run chantelise-launcher.exe.  It finds the Steam install; otherwise it asks for the game folder.
-     Unsigned: SmartScreen may ask - More info -> Run anyway.
+     Windows may say "Windows protected your PC": the program isn't signed.  More info -> Run anyway.  (With Windows 11's
+     Smart App Control on there is no such button: unsigned programs don't run at all.)
   3. Pick the mods and press "Install Chantelise Mods", then "Play".  The launcher puts the loader (d3d8.dll) and the
      mods beside the game exe; chantelise.exe and your saves are not changed.  From then on, start the game from Steam
      as usual.
@@ -49,10 +50,12 @@ Controller
   "Game settings" shows and restores it).
 
 Uninstall
-  Launch tab -> "Uninstall proxy" (removes d3d8.dll).  Delete the mods\\ folder, cml_loader.cfg, cml_mods.cfg,
-  cml_installed.json and cml.log from the game folder if you want no trace.
+  Launch tab -> "Uninstall..." -> "Remove everything": the game folder is as before; your saves stay (cml_saves\\, if there
+  is one: the mods' save backups).
 
 Trouble
+  "Windows doesn't let this program change the game folder": the game is in a protected folder.  Steam's own folder is
+  not one; for another copy run the launcher as administrator, or move the game.
   The game folder's cml.log says what the loader did.  cml_loader.cfg: enabled=0 turns the loader off;
   backend=d3d8 is the plain graphics path.
 

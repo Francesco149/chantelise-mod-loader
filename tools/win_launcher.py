@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """win_launcher.py — the release as a player gets it, on cutestation: unzip, set up, play, uninstall, compare the folder.
 
-  tools/win_launcher.py TAG [--name "Folder Name"] [--mods all|a,b] [--secs 40] [--cfg k=v ...] [--old DLL] [--readonly] [--keep]
+  tools/win_launcher.py TAG [--name "Folder Name"] [--mods all|a,b] [--secs 40] [--cfg k=v ...] [--old DLL] [--readonly] [--no83] [--keep]
 
 Takes build/dist/chantelise-mod-loader.zip (tools/release.py) and serves the committed state of ../chantelise-mods here (port 8777) with a
 registry made for this address; nothing is pushed.  A job in the interactive session (the player's rights) then:
@@ -36,7 +36,7 @@ def unstage(st):
     w.ssh(f"if (Test-Path '{st}') {{ icacls '{st}' /reset /T /C /Q | Out-Null; Remove-Item -Recurse -Force '{st}' }}", check=False)
 
 
-def stage(st, name, old=None, readonly=False):
+def stage(st, name, old=None, readonly=False, no83=False):
     """The unzipped release and a game folder st\\name; an older loader in it; no write permission for the player."""
     unstage(st)
     w.ssh(f"New-Item -ItemType Directory -Force '{st}\\out','{st}\\roam','{st}\\local' | Out-Null")
@@ -45,6 +45,8 @@ def stage(st, name, old=None, readonly=False):
     if old:
         w.put(old, f"{st}\\old.dll")
         s += "Copy-Item \"$s\\old.dll\" \"$g\\d3d8.dll\"; Set-Content \"$g\\cml_loader.cfg\" \"display=windowed`r`nscale=1\"; Set-Content \"$g\\cml_boot.state\" '2'\n"
+    if no83:   # as on a drive without 8.3 names
+        s += "fsutil file setshortname $g '\"\"'\n"
     if readonly:   # as in C:\\Program Files: administrators write, users read
         s += "icacls $g /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null\nicacls $g /setowner '*S-1-5-32-544' /T /Q | Out-Null\n"
     w.ps(s)
@@ -55,6 +57,7 @@ def main():
     ap.add_argument("tag"); ap.add_argument("--name", default="Chantelise"); ap.add_argument("--secs", type=int, default=40)
     ap.add_argument("--cfg", nargs="*", default=["display=windowed"]); ap.add_argument("--port", type=int, default=8777)
     ap.add_argument("--old"); ap.add_argument("--readonly", action="store_true"); ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--no83", action="store_true", help="the game folder has no 8.3 name")
     ap.add_argument("--serve", action="store_true", help="only serve the mods until ^C and print the registry's address")
     a = ap.parse_args()
     url, stop = serve(a.port)
@@ -66,7 +69,7 @@ def main():
     shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
     w.make_clean()
     st = f"{w.STAGE}\\{a.tag}"
-    stage(st, a.name, a.old, a.readonly)
+    stage(st, a.name, a.old, a.readonly, a.no83)
     pre = f"$s = '{st}'; $g = Join-Path $s '{a.name}'\n"
     kvs = ["mute=1"] + a.cfg
     keys = "|".join(kv.split("=")[0] for kv in kvs)
