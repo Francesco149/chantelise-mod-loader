@@ -1,0 +1,10 @@
+7 1100 golem
+shots 3 40
+14 700 crab
+shots 3 40
+21 700 jelly
+shots 3 40
+28 700 wyvern
+shots 3 40
+44 400 rat
+shots 2 60

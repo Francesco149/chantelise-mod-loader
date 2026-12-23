@@ -550,7 +550,7 @@ def read_dump(path):
     b = open(path, "rb").read()
     magic, ver, frame, lo, hi = struct.unpack_from("<5I", b, 0)
     if magic != 0x444C4D43:
-        die(f"{path}: not an CMLD dump")
+        die(f"{path}: not a CMLD dump")
     if ver >= 2:
         npages, o = struct.unpack_from("<I", b, 20)[0], 24
     else:

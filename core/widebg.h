@@ -33,6 +33,7 @@ int  widebg_on(void);                            // mod.screen.widen_on: the str
 // use) and its geometry: *w = strip width in picture-rect texels, *u1 / *v1 = the image's extent in the texture
 // (non-power-of-two images sit in a bigger texture).  NULL = not loadable (logged once).
 void *widebg_tex(const widebg_t *e, int side, void *dev8, float *w, float *u1, float *v1);
+void *widebg_game_tex(const char *path, void *dev8);   // a picture from the game's own files (NULL = not now / not there)
 void  widebg_rect(const widebg_t *e, int rect[4]);
 int   widebg_inset(const widebg_t *e);            // texels each strip covers of the picture's edge
 void  widebg_flush(void);                         // textures are re-created (HD pack changed) at their next draw

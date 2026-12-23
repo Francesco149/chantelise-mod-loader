@@ -19,6 +19,7 @@
 extern "C" {
 #endif
 
+int  wide_follow(void);                  // the 2D draw being made sits on something in the world (lock-on rings, numbers, sun, bubble)
 int  wide_active(void);                  // the real target is wider than retail's 4:3 view
 void wide_install(void);                 // main thread, bring-up (after gfx geometry): the call-site hooks (always) + configure
 void wide_configure(void);               // (re)compute from g_gfx: on/off, offsets (live aspect change: gfx_apply_pending)

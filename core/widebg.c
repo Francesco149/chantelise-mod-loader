@@ -7,13 +7,14 @@
 #include <string.h>
 
 #include "widebg.h"
+#include "engine.h"
 #include "assets.h"
 #include "loader_internal.h"
 
 #include "lua.h"
 #include "lauxlib.h"
 
-#define VA_D3DX_MEM 0x4cd30eu   // D3DXCreateTextureFromFileInMemoryEx (retail's static d3dx8; PNG / TGA / BMP / DDS / JPG)
+#define VA_D3DX_MEM EN_D3DX_TEXMEM   // D3DXCreateTextureFromFileInMemoryEx (static D3DX8; PNG / TGA / BMP / DDS / JPG)
 typedef HRESULT (WINAPI *d3dx_fn)(void *, const void *, UINT, UINT, UINT, UINT, DWORD, DWORD, DWORD, DWORD, DWORD,
                                   DWORD, void *, void *, void **);
 typedef struct { UINT Width, Height, Depth, MipLevels; DWORD Format, ResourceType, ImageFileFormat; } img_info_t;
@@ -114,6 +115,30 @@ const widebg_t *widebg_find(const char *path) {
 int widebg_count(void) { return g_n; }
 void widebg_rect(const widebg_t *e, int rect[4]) { memcpy(rect, e->rect, sizeof e->rect); }
 int widebg_inset(const widebg_t *e) { return e->inset; }
+
+// A picture of the game itself (loose file, then the archive), as a texture of ours; kept for the run.  Not while a loader thread
+// works: the archive reader and the C runtime behind it are one thread at a time.
+void *widebg_game_tex(const char *path, void *dev8) {
+    static struct { char path[80]; void *tex; int failed; } c[4];
+    int k = 0;
+    while (k < 4 && c[k].path[0] && strcmp(c[k].path, path)) k++;
+    if (k == 4) return NULL;
+    if (c[k].tex || c[k].failed) return c[k].tex;
+    if (!dev8 || EN_I32(EN_LOADING) || EN_I32(EN_LOADING2)) return NULL;
+    snprintf(c[k].path, sizeof c[k].path, "%s", path);
+    size_t n = 0;
+    uint8_t *b = slurp(path, &n);
+    if (!b && (b = (uint8_t *)malloc(16u << 20)) != NULL) {
+        int got = ((int (__cdecl *)(const char *, void *))EN_ARCHIVE_READ)(path, b);
+        n = got > 0 ? (size_t)got : 0;
+    }
+    HRESULT hr = n ? ((d3dx_fn)VA_D3DX_MEM)(dev8, b, (UINT)n, 0, 0, 1, 0, 0, 1 /* MANAGED */, 0xFFFFFFFFu, 0xFFFFFFFFu, 0, NULL, NULL,
+                                            &c[k].tex) : E_FAIL;
+    free(b);
+    if (FAILED(hr)) { c[k].tex = NULL; c[k].failed = 1; }
+    ml_log("[widebg] %s: %s", path, c[k].tex ? "loaded for the margins" : "not usable");
+    return c[k].tex;
+}
 
 void *widebg_tex(const widebg_t *ce, int side, void *dev8, float *w, float *u1, float *v1) {
     widebg_t *e = (widebg_t *)ce;

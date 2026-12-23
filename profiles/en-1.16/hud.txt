@@ -1,1 +1,63 @@
-# HUD anchors for widescreen: group side texture x0 y0 x1 y1 [key|keyy|abs] (format: core/wide.c)
+# HUD anchor table (core/wide.c), widescreen only.  One rule a line, first match wins.
+#
+# 1. By code (exact; the HUD):   group  side  @LO-HI       quads whose quad_add() / quad_turned() call returns into LO..HI
+#                                group  side  @call:SITE   everything drawn while the call at SITE runs (shared helpers, text)
+# 2. By picture:                 group  side  texture  x0 y0 x1 y1  [key|keyy|keys|abs|on:PATTERN|from:PICTURE,ROWS]     (640 x 480 coordinates)
+#
+# side: L / R = with that edge of the screen (`hud=` % of the way), M = centred, free to reach into the margins,
+#       T = the same for what sits on something in the world (high refresh moves it with that thing), C = centred and cut at the
+#       4:3 column, S = stretched to the full width.  Pictures as wide as the screen only: F = zoomed to the full width, rows cropped evenly;
+#       V = kept whole, its outer columns mirrored beside it;  B = kept whole over itself zoomed, blurred and darkened;
+#       X = extended (halves at the edges, the middle column stretched); C = left at 4:3 with black beside it.
+#       P / N (standees and marks beside them), Z (sits on a zoomed picture): see core/wide.c.
+# texture: loader's path, lower case, '/'; `*` = any run, `#` = a digit, `@glyph` = generated text.
+# What nothing matches: solid fills and render targets stretch, full pictures stay 4:3, the rest is centred.
+# Look: tools/cml lua R 'return mod.screen.draws(nil, true)'.  Try: cml_hud.txt in the game folder + mod.screen.reload_hud().
+
+# ── the field's HUD: hud_draw() 0x4079f0 (chantelise-foss src/huddraw.c) ──
+sun      T  @4069f0-407060
+bars     S  @408200-408280
+banner   M  @407b80-4080a0
+banner   M  @40a730-40a740
+marks    T  @408490-4084a8
+marks    T  @4085b0-408730
+stones   L  @408800-408860
+gauges   T  @407830-407a00
+fishing  M  @4089b0-4092e0
+numbers  T  @409450-409800
+life     R  @409940-409c10
+equip    R  @call:409c1a
+clock    M  @409d50-409d80
+catch    M  @409eb0-40a070
+map      L  @40a110-40a6a0
+speech   T  @call:45a5e7
+# item_box_draw(): the notice slides in from the right edge
+notice   R  @call:45a4be
+notice   R  @call:45a4eb
+notice   R  @call:45a518
+notice   R  @call:45a585
+notice   R  @call:45a5bb
+notice   R  @call:45a5ec
+loading  R  @call:45a652
+fps      R  @call:45a68b
+
+# ── screens made of pictures: what stands on them may reach into the margins (portraits, pages that slide in) ──
+title    M  @call:45a3e0
+event    M  @call:45a3d6
+event    M  @call:45a5c0
+event    M  @call:45a62a
+shop     M  @call:45a4c3
+exchange M  @call:45a4f0
+church   M  @call:45a51d
+wmap     M  @call:45a5f6
+crawl    M  @call:45a60a
+pause    M  @call:45a648
+
+# ── full-screen pictures (16:9 crops 60 of 480 rows at the top and at the bottom) ──
+# the title's sky is the crawl's, one row further down, and that one has no logo to mirror
+titlebg  V  bmp/title_bg.bmp           -10 -10 650 490  from:bmp/op/akaituki.bmp,1
+wmapbg   B  bmp/worldmap_nomal.bmp     -10 -10 650 490
+backdrop F  bmp/ivent/*_bg*.bmp        -10 -10 650 490
+backdrop F  bmp/ivent/1st_title.bmp    -10 -10 650 490
+crawlbg  F  bmp/op/*.bmp               -10 -10 650 490
+rollbg   F  bmp/end/ending_bg.bmp      -10 -10 650 490

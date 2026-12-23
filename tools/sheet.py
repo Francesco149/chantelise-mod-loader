@@ -14,7 +14,7 @@ def main():
     ap.add_argument("--cols", type=int, default=3)
     ap.add_argument("--width", type=int, default=640, help="each cell's width")
     a = ap.parse_args()
-    ims = [(p, Image.open(p).convert("RGB")) for p in a.imgs]
+    ims = [(p, Image.open(p).convert("RGB")) for p in a.imgs if os.path.exists(p)]
     w = a.width
     h = max(int(im.height * w / im.width) for _, im in ims)
     lab = 18

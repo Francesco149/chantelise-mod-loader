@@ -28,6 +28,8 @@
 #define EN_PP           0x9e6dc48u    // D3DPRESENT_PARAMETERS, reused by Reset
 #define EN_SCREEN_W     0x52bda0u     // back buffer size: 2D is scaled by w / 640, x and y alike (4:3 assumed)
 #define EN_SCREEN_H     0x52bda4u
+#define EN_RT_HELD      { 0x9e6e028u, 0x9e6e02cu, 0x9e6e030u, 0x9e6e010u, 0x9e6e014u, 0x9e6e018u }   // 3 render target textures, their surfaces
+#define EN_RT_MAKE      0x464ec0u     // int __cdecl (void): makes them (the first at the back buffer's size)
 #define EN_WINMODE      0x9b2724cu    // chante.ini winmode: 1 = window, else full screen (R5G6B5: fails on today's Windows)
 #define EN_ACTIVE       0x9e6f680u    // 0 = minimised: WinMain waits for messages instead of calling the pacer
 
@@ -73,7 +75,19 @@
 #define EN_MULTIPLY     0x4806e0u
 #define EN_PERSPECTIVE  0x481733u     // D3DXMatrixPerspectiveFovRH(out, fovy, aspect, zn, zf); 12 call sites, all 4:3
 #define EN_ON_SCREEN    0x478c80u     // int __cdecl (x, y, z, out[3]): world → 640 × 480; out[2] int, < 0 = in front
-#define EN_PROJECT      0x478d70u     // … its inner part, one call site: (out[3], in[3], view)
+#define EN_ON_SCREEN_DRAW { 0x406d74u, 0x406e28u, 0x4082d5u, 0x4084dcu, 0x40863au, 0x4088b1u, 0x40934cu }  // … its call sites in drawing code:
+                                      // sun, sun with flare, lock-on rings, "!" over her, "!" over actors, gauges, numbers.  The other
+                                      // four (0x449158 0x44bccb 0x4768bd: where a bubble points; 0x46eb44: who can be aimed at) are logic
+#define EN_SPEECH_SITE  0x45a5e7u     // the one call of speech_draw()
+#define EN_SPEECH_X     0x57cda4u     // float: where the bubble's tail points, 640 x 480 (written by logic)
+
+// ── the 2D batch ──
+#define EN_QUADS        0x539d88u     // vertices of 32 bytes: x y z rhw diffuse specular u v
+#define EN_NQUADS       1424
+#define EN_QUAD_COUNT   0x57c98cu     // vertices in it
+#define EN_QUAD_ADD     0x405980u     // __cdecl (to[4], from[4], record, colour)
+#define EN_QUAD_WHOLE   0x405bc0u     // … shifted by half a texel
+#define EN_QUAD_TURNED  0x407160u     // __cdecl (at[4], uv[4], colour): drawn at once from the batch's start
 
 // ── textures and files ──
 #define EN_READ_ASSET   0x45e2e0u     // void __cdecl (int group, int *rec {tex, w, h, group}, const char *name, int w, int h)

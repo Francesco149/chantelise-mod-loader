@@ -1,0 +1,9 @@
+# Render-size fields: differ by design when the two sides of `cml det` run other output / scale / aspect settings (applied only when
+# --cfg-a != --cfg-b).  lo-hi = an inclusive range of dwords.
+# back buffer size EN_SCREEN_W / _H; the kept D3DPRESENT_PARAMETERS' width and height
+0052bda0
+0052bda4
+09e6dc48
+09e6dc4c
+# the 2D batch in screen pixels: vertices (the count behind it is compared)
+00539d88-0057c988

@@ -12,13 +12,14 @@
 #include "gfx.h"
 #include "assets.h"
 #include "callsite.h"
+#include "hooks.h"
 #include "config.h"
 #include "loader_internal.h"
 #include "widebg.h"
 
 
 enum { PT_POINTLIST = 1, PT_LINELIST, PT_LINESTRIP, PT_TRIANGLELIST, PT_TRIANGLESTRIP, PT_TRIANGLEFAN };
-enum { A_CENTRE = 'C', A_STRETCH = 'S', A_LEFT = 'L', A_RIGHT = 'R', A_COVER = 'F', A_EXTEND = 'X', A_ONCOVER = 'Z', A_PROP = 'P', A_NEAR = 'N', A_WIDEN = 'W' };
+enum { A_CENTRE = 'C', A_STRETCH = 'S', A_LEFT = 'L', A_RIGHT = 'R', A_COVER = 'F', A_EXTEND = 'X', A_ONCOVER = 'Z', A_PROP = 'P', A_NEAR = 'N', A_WIDEN = 'W', A_MARK = 'M', A_THING = 'T', A_MIRROR = 'V', A_BLUR = 'B' };
 enum { BG_AUTO, BG_PILLAR, BG_COVER, BG_STRETCH };
 
 static int   g_on;
@@ -26,6 +27,10 @@ static float g_vw, g_h;      // retail's view (game px): view_w × game_h
 static float g_ox, g_sx;     // centre offset, full-width stretch
 static char  g_force;        // mod.screen.anchor: the side of every non-full quad drawn while set (0 = the table decides)
 static float g_hud = 1.0f;   // HUD anchors: fraction of the margin to move (hud= %)
+static uint8_t g_tag[EN_NQUADS];   // per quad of retail's batch: the side its CODE rule gave it (0 = none)
+static char  g_scope;        // the side of everything drawn inside a @call rule's call
+static int   g_follow;       // the draw being made is a mark on something in the world (A_THING)
+static char  g_group_tag;    // the tag of the quad being remapped
 static int   g_clip = 1;     // clip centred 2D to the 4:3 column (clip2d=)
 static int   g_fullbg;       // full-width pictures: BG_* (fullbg=)
 static int   g_extend;       // this draw has quads to extend (A_EXTEND): wide_remap rebuilds the buffer
@@ -48,7 +53,7 @@ static uint32_t g_frames;
 // ── HUD anchor rules ────────────────────────────────────────────────────────
 #define MAX_RULES 256
 #define MAX_GROUPS 64
-typedef struct { int group; char side, key, keyy, abs, slide; char tex[80], on[80]; float x0, y0, x1, y1; } rule_t;
+typedef struct { int group; char side, key, keyy, abs, slide; char tex[80], on[80], from[80]; float x0, y0, x1, y1; } rule_t;
 static rule_t g_rule[MAX_RULES];
 static int    g_nrule;
 static char   g_gname[MAX_GROUPS][24];
@@ -75,8 +80,56 @@ static int glob(const char *p, const char *s) {   // '*' any run, '#' one digit
     return *s == 0;
 }
 
+// ── rules by code address ───────────────────────────────────────────────────────────────────────────────────────
+// Most of Chantelise's HUD is drawn by code that does nothing else, and every quad_add() has its own call site: the
+// return address says exactly which widget a quad belongs to, whatever its place, texture or slide.
+//   @LO-HI      quads added by a call whose return address is in LO..HI
+//   @call:SITE  everything drawn while the call at SITE runs (helpers that other screens use too, text)
+#define MAX_CODE 64
+typedef struct { uint32_t lo, hi; char side; } code_t;
+static code_t g_code[MAX_CODE];
+static int    g_ncode;
+#define MAX_SCOPE 48
+static struct { uint32_t site; char side; int handle; } g_scopes[MAX_SCOPE];
+static int g_nscope;
+static char g_scope_old[8];
+static int  g_scope_depth;
+static int scope_pre(uint32_t *regs, void *user) {
+    (void)regs;
+    if (g_scope_depth < 8) g_scope_old[g_scope_depth] = g_scope;
+    g_scope_depth++;
+    if (g_scopes[(intptr_t)user].side) g_scope = g_scopes[(intptr_t)user].side;
+    return 0;
+}
+static void scope_post(uint32_t *regs, void *user) {
+    (void)regs; (void)user;
+    if (g_scope_depth > 0 && --g_scope_depth < 8) g_scope = g_scope_old[g_scope_depth];
+}
+static void scope_rule(uint32_t site, char side) {
+    for (int i = 0; i < g_nscope; i++) if (g_scopes[i].site == site) { g_scopes[i].side = side; return; }
+    if (g_nscope >= MAX_SCOPE) return;
+    if (*(volatile uint8_t *)(uintptr_t)site != 0xE8) { ml_log("[wide] rule @call:%x: no call there", (unsigned)site); return; }
+    int i = g_nscope++;
+    g_scopes[i].site = site; g_scopes[i].side = side;
+    g_scopes[i].handle = cs_add_c(site, scope_pre, scope_post, (void *)(intptr_t)i, -20);
+}
+static char code_side(uint32_t ret) {
+    if (g_scope) return g_scope;
+    for (int i = 0; i < g_ncode; i++) if (ret >= g_code[i].lo && ret <= g_code[i].hi) return g_code[i].side;
+    return 0;
+}
+static void on_quad_add(const CmlHookCtx *c, void *user) {
+    (void)user;
+    uint32_t k = EN_U32(EN_QUAD_COUNT) / 6;
+    if (k < EN_NQUADS) g_tag[k] = (uint8_t)code_side(c->ret);
+}
+static void on_quad_turned(const CmlHookCtx *c, void *user) {
+    (void)user;
+    g_tag[0] = (uint8_t)code_side(c->ret);
+}
+
 static void parse_rules(const char *txt, const char *src) {
-    int n0 = g_nrule;
+    int n0 = g_nrule, n1 = 0;
     for (const char *l = txt; l && *l; ) {
         const char *e = strchr(l, '\n');
         char line[256]; size_t k = e ? (size_t)(e - l) : strlen(l);
@@ -86,31 +139,41 @@ static void parse_rules(const char *txt, const char *src) {
         for (char *c = line; *c; c++)   // a comment: '#' at the start or after a blank ('#' inside a path = a digit)
             if (*c == '#' && (c == line || c[-1] == ' ' || c[-1] == '\t')) { *c = 0; break; }
         char g[24], side[4], tex[80], kw[96] = ""; float x0, y0, x1, y1;
+        unsigned lo, hi;
+        if (sscanf(line, "%23s %3s @call:%x", g, side, &lo) == 3) { scope_rule(lo, side[0]); n1++; continue; }
+        if (sscanf(line, "%23s %3s @%x-%x", g, side, &lo, &hi) == 4) {
+            if (g_ncode < MAX_CODE) { g_code[g_ncode].lo = lo; g_code[g_ncode].hi = hi; g_code[g_ncode++].side = side[0]; n1++; }
+            continue;
+        }
         if (sscanf(line, "%23s %3s %79s %f %f %f %f %95s", g, side, tex, &x0, &y0, &x1, &y1, kw) < 7) continue;
         if (g_nrule >= MAX_RULES) break;
+        if (tex[0] == '@' && strcmp(tex, "@glyph")) continue;   // never reached: code rules have no rectangle
         int gi = 0;
         while (gi < g_ngroup && strcmp(g_gname[gi], g)) gi++;
         if (gi == g_ngroup) { if (g_ngroup >= MAX_GROUPS) continue; strcpy(g_gname[g_ngroup++], g); }
         rule_t *r = &g_rule[g_nrule++];
         r->group = gi; r->side = (char)(side[0] & ~0x20);
         if (r->side != A_LEFT && r->side != A_RIGHT && r->side != A_STRETCH && r->side != A_COVER &&
-            r->side != A_EXTEND && r->side != A_ONCOVER && r->side != A_PROP && r->side != A_NEAR) r->side = A_CENTRE;
+            r->side != A_EXTEND && r->side != A_MIRROR && r->side != A_BLUR && r->side != A_ONCOVER && r->side != A_PROP && r->side != A_NEAR) r->side = A_CENTRE;
         for (int i = 0; tex[i]; i++) tex[i] = tex[i] == '\\' ? '/' : (char)(tex[i] | ((tex[i] >= 'A' && tex[i] <= 'Z') ? 0x20 : 0));
         snprintf(r->tex, sizeof r->tex, "%s", tex);
         r->x0 = x0; r->y0 = y0; r->x1 = x1; r->y1 = y1;
         r->on[0] = 0;   // Z: on:PATTERN = only when the zoomed picture this frame is that texture
         if (!strncmp(kw, "on:", 3)) { snprintf(r->on, sizeof r->on, "%s", kw + 3); kw[0] = 0; }
+        r->from[0] = 0;
+        if (!strncmp(kw, "from:", 5)) { snprintf(r->from, sizeof r->from, "%s", kw + 5); kw[0] = 0; }
         r->key = (!strcmp(kw, "key") || !strcmp(kw, "keyy") || !strcmp(kw, "keys")) && strcmp(tex, "*");
         r->slide = r->key && !strcmp(kw, "keys");   // a key that slides in sideways from beyond its edge (menu plates)
         r->keyy = r->key && !strcmp(kw, "keyy");
         r->abs = !strcmp(kw, "abs");   // a follower in absolute coordinates (keys at many y: a list of plates)   // the key's y must match too (a widget that never slides)
         if (r->key) g_gkeyed[gi] = 1;
     }
-    ml_log("[wide] HUD table %s: %d rule(s)", src, g_nrule - n0);
+    ml_log("[wide] HUD table %s: %d picture rule(s), %d code rule(s)", src, g_nrule - n0, n1);
 }
 
 static void load_rules(void) {
-    g_nrule = g_ngroup = 0;
+    g_nrule = g_ngroup = g_ncode = 0;
+    for (int i = 0; i < g_nscope; i++) g_scopes[i].side = 0;
     memset(g_gkeyed, 0, sizeof g_gkeyed);
     char p[MAX_PATH];
     snprintf(p, sizeof p, "%scml_hud.txt", g_gamedir);
@@ -130,6 +193,7 @@ static int g_ninv[2];
 int wide_draws(const wide_draw_t **out) { *out = g_inv[g_cur ^ 1]; return g_ninv[g_cur ^ 1]; }
 
 int wide_active(void) { return g_on; }
+int wide_follow(void) { return g_follow; }
 
 int wide_take_clear(long rects[8]) {
     if (!g_need_clear) return 0;
@@ -147,27 +211,36 @@ static int pre_persp(uint32_t *regs, void *user) {
     if (fabsf(*aspect - 4.0f / 3.0f) < 1e-4f) *aspect = (float)g_gfx.game_w / (float)g_gfx.game_h;
     return 0;
 }
-static void post_project(uint32_t *regs, void *user) {
+// on_screen() called by drawing code only: what the logic asks (who stands in the picture, where a bubble points) stays 4:3
+static void post_on_screen(uint32_t *regs, void *user) {
     (void)user;
     if (!g_on) return;
-    float *out = *(float **)(uintptr_t)regs[CML_R_ESP];
+    float *out = ((float **)(uintptr_t)regs[CML_R_ESP])[3];
     if (out) { out[0] = 320.0f + (out[0] - 320.0f) * g_sx; g_census[7]++; }
 }
+// the speech bubble: logic put its tail at the speaker's 4:3 place; widened while it is drawn, then put back
+static float g_speech_x;
+static int speech_pre(uint32_t *regs, void *user) {
+    (void)regs; (void)user;
+    g_speech_x = EN_F32(EN_SPEECH_X);
+    if (g_on) EN_F32(EN_SPEECH_X) = 320.0f + (g_speech_x - 320.0f) * g_sx;
+    return 0;
+}
+static void speech_post(uint32_t *regs, void *user) { (void)regs; (void)user; if (g_on) EN_F32(EN_SPEECH_X) = g_speech_x; }
 
 static int g_rules_loaded, g_nsites, g_oksites, g_okp;
-static uintptr_t g_psite;
 
 void wide_configure(void) {
     g_on = g_gfx.game_w > g_gfx.view_w;
     g_vw = (float)g_gfx.view_w; g_h = (float)g_gfx.game_h;
     g_ox = (float)(g_gfx.game_w - g_gfx.view_w) * 0.5f;
     g_sx = g_vw > 0 ? (float)g_gfx.game_w / g_vw : 1.0f;
-    if (g_on && !g_rules_loaded) { load_rules(); g_rules_loaded = 1; }
+    if (!g_rules_loaded) { load_rules(); g_rules_loaded = 1; }   // at 4:3 too: the interpolation asks which quads sit on something in the world
     if (!g_on) { g_need_clear = 0; g_covered = 0; }
     ml_log("[wide] %s: aspect %.4f: view %dx%d in target %dx%d (offset %.1f, stretch %.4f); projection sites %d/%d, "
-           "marker site 0x%08x %s; full-width images %s; hud %d%%; clip2d %d", g_on ? "ON" : "off",
+           "marker sites %d; full-width images %s; hud %d%%; clip2d %d", g_on ? "ON" : "off",
            (double)g_gfx.game_w / g_gfx.game_h, g_gfx.view_w, g_gfx.game_h, g_gfx.game_w, g_gfx.game_h, (double)g_ox,
-           (double)g_sx, g_oksites, g_nsites, (unsigned)g_psite, g_okp ? "ok" : "FAILED",
+           (double)g_sx, g_oksites, g_nsites, g_okp,
            (const char *[]){"auto", "pillarboxed", "cover", "stretched"}[g_fullbg], (int)(g_hud * 100 + 0.5f), g_clip);
 }
 
@@ -194,8 +267,13 @@ void wide_install(void) {
     uintptr_t sites[64];
     g_nsites = cs_find_calls(EN_PERSPECTIVE, sites, 64);
     for (int i = 0; i < g_nsites && i < 64; i++) g_oksites += cs_add_c(sites[i], pre_persp, NULL, NULL, -10) != 0;
-    g_psite = cs_unique_site(EN_PROJECT);
-    g_okp = g_psite && cs_add_c(g_psite, NULL, post_project, NULL, -10);
+    static const uint32_t marks[] = EN_ON_SCREEN_DRAW;
+    for (unsigned i = 0; i < sizeof marks / sizeof *marks; i++)
+        if (cs_site_calls(marks[i], EN_ON_SCREEN)) g_okp += cs_add_c(marks[i], NULL, post_on_screen, NULL, -10) != 0;
+    cs_add_c(EN_SPEECH_SITE, speech_pre, speech_post, NULL, -10);
+    hooks_entry_c(EN_QUAD_ADD, on_quad_add, NULL);
+    hooks_entry_c(EN_QUAD_WHOLE, on_quad_add, NULL);
+    hooks_entry_c(EN_QUAD_TURNED, on_quad_turned, NULL);
     wide_configure();
 }
 
@@ -288,7 +366,7 @@ static int clip_group(uint8_t *v, uint32_t n, uint32_t stride, float lo, float h
 // ── A_WIDEN: a full-screen picture with side strips (widebg.h) ──────────────────────────────────────────────────
 // The picture is centred; each strip is the picture's own vertices (colour / fade, winding) with x / u / v re-targeted
 // onto the strip texture, queued for the D3D8 wrapper to draw after the picture (wide_take_strip).
-#define MAX_STRIPS 4
+#define MAX_STRIPS 36
 typedef struct { void *tex; int prim; uint32_t n, nprim, stride; uint8_t v[6 * 64]; } strip_draw_t;
 static strip_draw_t g_strip[MAX_STRIPS];
 static int g_nstrip, g_strip_prim;
@@ -351,6 +429,68 @@ static int widen_strips(const widebg_t *wb, const uint8_t *v, uint32_t n, uint32
     return all;
 }
 
+// ── A_MIRROR / A_BLUR: beside a 4:3 picture that must stay whole ────────────────────────────────────────────────────
+// V: its own outer columns, mirrored at the picture's edge (skies, clouds: no seam).  B: the picture zoomed to the full width,
+// blurred (the mean of 16 shifted copies) and darker.  Both only from what the game drew.
+// `from` (the rule's from:PATH,DY): the columns come from another picture of the game, DY rows down (the title's sky without its logo).
+static int side_pieces(char act, const char *from, const uint8_t *v, uint32_t n, uint32_t stride, float lo, float hi) {
+    if (g_strip_prim != PT_TRIANGLELIST || n != 6 || g_uv_off < 0 || (uint32_t)g_uv_off + 8 > stride || stride > 64) return 0;
+    float ulo = 1e30f, uhi = -1e30f, vlo = 1e30f, vhi = -1e30f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float *uv = (const float *)(v + i * stride + g_uv_off);
+        if (uv[0] < ulo) ulo = uv[0];
+        if (uv[0] > uhi) uhi = uv[0];
+        if (uv[1] < vlo) vlo = uv[1];
+        if (uv[1] > vhi) vhi = uv[1];
+    }
+    const float W = (float)g_gfx.game_w, du = uhi - ulo, dv = vhi - vlo;
+    const int copies = act == A_BLUR ? 16 : 1;
+    void *tex = (void *)g_tex;
+    float dy = 0;
+    if (from && *from) {                                  // same size of texture as the picture's, but for its height
+        char path[80]; int rows = 0;
+        const char *c = strchr(from, ',');
+        size_t k = c ? (size_t)(c - from) : strlen(from);
+        if (k >= sizeof path) return 0;
+        memcpy(path, from, k); path[k] = 0;
+        if (c) rows = atoi(c + 1);
+        if (!(tex = widebg_game_tex(path, g_strip_dev))) return 0;
+        dy = (float)rows;
+    }
+    if (g_nstrip + 2 * copies > MAX_STRIPS) return 0;
+    for (int side = 0; side < 2; side++) {
+        const float x0 = side ? g_ox + hi : 0, x1 = side ? W : g_ox + lo;
+        for (int k = copies - 1; k >= 0; k--) {           // drawn last in, first out: k = 0 first, opaque
+            strip_draw_t *d = &g_strip[g_nstrip++];
+            d->tex = tex; d->prim = PT_TRIANGLELIST; d->n = n; d->stride = stride; d->nprim = 2;
+            memcpy(d->v, v, (size_t)n * stride);
+            const float a = (float)k * 2.39996f, r = sqrtf(((float)k + 0.5f) / 16.0f) * 0.045f;
+            const float ju = copies > 1 ? cosf(a) * r * du : 0, jv = copies > 1 ? sinf(a) * r * dv : 0;
+            for (uint32_t i = 0; i < n; i++) {
+                uint8_t *o = d->v + (size_t)i * stride;
+                const int at_lo = *(const float *)(v + i * stride) == lo;
+                float *x = (float *)o, *uv = (float *)(o + g_uv_off);
+                *x = at_lo ? x0 : x1;
+                if (act == A_MIRROR) {
+                    const float m = (x1 - x0) / (hi - lo) * du;
+                    uv[0] = side ? (at_lo ? uhi : uhi - m) : (at_lo ? ulo + m : ulo);
+                    if (from && *from) uv[1] = (uv[1] * g_tex_h + dy) / 1024.0f;
+                } else {
+                    const float zoom = 1.0f / g_sx, top = uv[1] < (vlo + vhi) * 0.5f;
+                    uv[0] = ulo + *x / W * du * 0.9f + 0.05f * du + ju;
+                    uv[1] = (vlo + vhi) * 0.5f + (top ? -0.5f : 0.5f) * dv * zoom * 0.9f + jv;
+                    if (g_uv_off >= 20) {                 // diffuse at 16: darker, alpha 1 / (k + 1) = a running mean
+                        uint8_t *c = o + 16;
+                        for (int q = 0; q < 3; q++) c[q] = (uint8_t)(c[q] * 0.55f);
+                        c[3] = (uint8_t)(c[3] / (k + 1));
+                    }
+                }
+            }
+        }
+    }
+    return 1;
+}
+
 static char remap_group(uint8_t *v, uint32_t n, uint32_t stride) {
     float lo = 1e30f, hi = -1e30f, ylo = 1e30f, yhi = -1e30f;
     for (uint32_t i = 0; i < n; i++) {
@@ -403,6 +543,11 @@ static char remap_group(uint8_t *v, uint32_t n, uint32_t stride) {
             return A_WIDEN;
         }
         else if (g_fullbg == BG_STRETCH) act = A_STRETCH;
+        else if (r && screen && (r->side == A_MIRROR || r->side == A_BLUR) && g_fullbg == BG_AUTO) {
+            if (!side_pieces(r->side, r->from, v, n, stride, lo, hi)) g_need_clear = 1;
+            else g_margins_used = 1;
+        }
+        else if (g_group_tag && hi - lo > 1.2f * g_vw) act = A_MARK;   // wider than the picture (a backdrop that scrolls round)
         else if (r && (r->side == A_STRETCH || r->side == A_COVER || r->side == A_EXTEND)) act = r->side;
         else if (g_fullbg == BG_COVER && screen && !(r && r->side == A_CENTRE)) act = A_COVER;
         else if (screen && !g_margins_used) g_need_clear = 1;
@@ -418,6 +563,11 @@ static char remap_group(uint8_t *v, uint32_t n, uint32_t stride) {
             g_ninv[g_cur] = k + 1;
         }
         return act;
+    }
+    if (g_group_tag && act == A_CENTRE && !(full && ylo <= 0.5f && yhi >= g_h - 0.5f)) {   // the code rule knows the widget: no guessing by place, no clipping to the column
+        act = g_group_tag;
+        if (act == A_CENTRE || act == A_THING) act = A_MARK;
+        g_need_clear = 0;
     }
     if (act == A_COVER) {   // scale to the full width, crop rows evenly (v about its centre): no distortion
         if (g_uv_off >= 0 && (uint32_t)g_uv_off + 8 <= stride) {
@@ -468,6 +618,7 @@ static char remap_group(uint8_t *v, uint32_t n, uint32_t stride) {
         }
         return act;
     }
+        /* A_MARK: centred, but drawn into the margins too (banners, marks on actors) */
     float dx = act == A_LEFT ? g_ox * (1.0f - g_hud) : act == A_RIGHT ? g_ox * (1.0f + g_hud) : g_ox;
     if (act == A_PROP || act == A_NEAR) {
         // P (event standees): the shift grows with the picture's centre — −1 at the left rest position (centre 154:
@@ -539,6 +690,9 @@ uint32_t wide_out_prims(void) { uint32_t n = g_out_prims; g_out_prims = 0; retur
 
 const void *wide_remap(int prim, uint32_t nprim, const void *verts, uint32_t n, uint32_t stride) {
     (void)nprim;
+    const int batch = (uint32_t)(uintptr_t)verts == EN_QUADS;
+    g_follow = batch && g_tag[0] == A_THING;
+    if (batch && !g_on) memset(g_tag, 0, n / 6 + 1 < EN_NQUADS ? n / 6 + 1 : EN_NQUADS);
     if (!g_on || !g_fvf_rhw || !verts || !n || stride < 8) return NULL;
     if (!g_target_game) { g_census[6]++; return NULL; }
     size_t bytes = (size_t)n * stride;
@@ -555,11 +709,13 @@ const void *wide_remap(int prim, uint32_t nprim, const void *verts, uint32_t n, 
     else if (prim == PT_POINTLIST) grp = 1;
     g_extend = 0;
     g_strip_prim = prim;   // 0 = an indexed call: no strips
-    char acts[512]; uint32_t ng = 0;
+    char acts[EN_NQUADS]; uint32_t ng = 0;
     for (uint32_t i = 0; i + grp <= n; i += grp, ng++) {
+        g_group_tag = !batch ? 0 : prim == PT_TRIANGLELIST ? (ng < EN_NQUADS ? (char)g_tag[ng] : 0) : (char)g_tag[0];
         char a = remap_group(g_buf + (size_t)i * stride, grp, stride);
         if (ng < sizeof acts) acts[ng] = a;
     }
+    if (batch) memset(g_tag, 0, ng < EN_NQUADS ? ng : EN_NQUADS);
     if (!g_extend) return g_buf;
     // rebuild with the extended quads (triangle lists of whole quads only; otherwise draw as remapped)
     if (prim != PT_TRIANGLELIST || grp != 6 || g_uv_off < 0 || (uint32_t)g_uv_off + 8 > stride || ng > sizeof acts) {
