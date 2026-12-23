@@ -27,6 +27,7 @@ T = {
     "wide": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),
     "apply": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),
     "lost_loading": dict(mods="", save="f831ca37", cfg=WIDE, tap="A .*90 A .*90"),
+    "ffi_types": dict(mods="", save=SAVE, cfg=WIDE),
     "even": dict(mods="", save="f831ca37", cfg=["width=427", "height=240", "aspect=fill", "pace=40", "vsync=off"], tap="A .*90 A .*120"),
     "interp": dict(mods="", save="f831ca37", cfg=["width=214", "height=120", "aspect=fill", "fps=144", "vsync=off"], tap="A .*90 A .*90"),
 }

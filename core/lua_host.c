@@ -524,6 +524,23 @@ static int mod_api_ok(const char *name, const char *dir) {
     return 1;
 }
 
+// LuaJIT parses a C type written as a string anew at every use, and a function or struct type takes new ids each time out of
+// the 65536 the state has: after some thousand frames of one per-frame ffi.cast("void (*)(float)", p), every mod's casts fail
+// with "table overflow".  So each string is parsed once.  Left alone: "$" types, and typeof of a struct / union (a mod may give
+// each its own metatype).
+static const char FFI_PARSE_ONCE[] =
+    "local ffi = require('ffi')\n"
+    "local typeof, seen = ffi.typeof, {}\n"
+    "local function once(s) local c = seen[s]; if not c then c = typeof(s); seen[s] = c end return c end\n"
+    "for _, n in ipairs{ 'cast', 'new', 'sizeof', 'alignof', 'offsetof', 'istype' } do\n"
+    "  local f = ffi[n]\n"
+    "  ffi[n] = function(t, ...) if type(t) == 'string' and not t:find('$', 1, true) then t = once(t) end return f(t, ...) end\n"
+    "end\n"
+    "ffi.typeof = function(t, ...)\n"
+    "  if type(t) == 'string' and select('#', ...) == 0 and not t:find('[{$]') then return once(t) end\n"
+    "  return typeof(t, ...)\n"
+    "end\n";
+
 int lh_init(void) {
     g_L = luaL_newstate();
     if (!g_L) { ml_log("[lua] luaL_newstate FAILED"); return 1; }
@@ -531,6 +548,9 @@ int lh_init(void) {
     // Belt-and-suspenders: the lib is already built with LUAJIT_DISABLE_JIT, but
     // force the engine off at runtime too so no path ever JIT-compiles.
     luaJIT_setmode(g_L, 0, LUAJIT_MODE_ENGINE | LUAJIT_MODE_OFF);
+    if (luaL_loadbuffer(g_L, FFI_PARSE_ONCE, sizeof FFI_PARSE_ONCE - 1, "=ffi_once") || lua_pcall(g_L, 0, 0, 0)) {
+        ml_log("[lua] ffi type cache failed: %s", lua_tostring(g_L, -1)); lua_pop(g_L, 1);
+    }
 
     mem_init();                 // host base / PE ImageBase / ASLR delta
     mem_install_lua(g_L);       // the shared mod.mem table

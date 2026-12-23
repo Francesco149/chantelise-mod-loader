@@ -31,6 +31,11 @@ How it works: `GRAPHICS.md` "Below 60 Hz". For tests and measurements; `even=` i
 
 `interp_set{ even = bool }`: from the next Present, until the game ends (nothing is saved). `interp_trace(n)` `st`: the moment each picture shows.
 
+## ffi: a type string is parsed once ✅ (`tests/lua/ffi_types.lua`)
+Plain LuaJIT parses `ffi.cast("void (*)(float)", p)` anew at every call, a function or struct type taking new ids out of 65536: a few thousand frames later every
+mod's casts fail with "table overflow" (the guide's and qol's marks did, after under a minute of enemy arrows). The loader keeps one type per string for
+`ffi.cast new sizeof alignof offsetof istype typeof`. Not kept: `$` types, `ffi.typeof` of a struct / union (each call its own type, for `ffi.metatype`): at file scope.
+
 ## Pads and mod.input ✅ (`tests/pads.sh`)
 The loader hands retail every DirectInput pad in the Xbox layout (`core/pads.c`; `padfix = 0` in `cml_loader.cfg` = as retail reads it). Retail takes Rx and Rz past ±900 for
 the camera buttons, whatever is bound; on a DualShock those are a trigger resting at −1000 and the stick's vertical: the endless spin. Which pair of axes is the triggers is
