@@ -10,7 +10,17 @@
 // pre-transformed 2D (XYZRHW) and unmatched draws snap.  The picture runs one tick behind the sim (the usual cost
 // of interpolation).  Nothing in game memory is read or written by the replay: render-only by construction.
 //
+// Below 60 Hz (even=1, while pace.c has a cap): pace.c lets through the last tick before each refresh; shown as it is, 40 Hz steps
+// one and two ticks by turns.  Here every tick is RECORDED and its draws are kept from the device (state calls pass: the game asks
+// for them back); for a tick that is let through, interp_show() replays the frames at `refresh - lag`, a constant delay just over the
+// longest age a newest tick has at its refresh.  The GPU draws one picture a refresh instead of 60 a second.  A frame that needs
+// what is in the target or draws elsewhere (after-image, pause, cross-fade, read-backs, a resource rewritten under it) goes live
+// where that shows: what was kept back is drawn first, the rest as the game calls it, and it is shown as drawn.
+//
 // cml_loader.cfg:
+//   even = 1 | 0            the above; 0 = the newest tick's picture
+//   interp_sim = HZ         under lockstep: the ticks a display of that rate would show, on a virtual clock (tests/even.py), with
+//   interp_sim_shots = FROM:COUNT[,…]   … each picture shown in these ticks written to sim_<tick>.bmp, and a [sim] line in the log
 //   fps = 60 | auto | N     60 (default) = retail (one present per tick); auto = the monitor's refresh; N = that rate
 //                           (≥ 61 turns interpolation on; backend=d3d9 only)
 //   interp_census = 0|1     record + match + log stats while presenting retail's frames (no replay) — diagnostics
@@ -21,8 +31,9 @@
 //
 // Lua (mod.gfx):
 //   interp() -> { on, census, fps, hz, frames, replays, presents, draws, matched, lerped, snapped, conflicts,
-//                 notes = {method = count}, ms_replay, alpha }
-//   interp_set{ fps = 0|N|"auto", census = bool, maxd = n, twod = bool, sync = bool, margin = ms }
+//                 notes = {method = count}, ms_replay, alpha, even, even_on (in effect), lag (ms), shown, shown_exact (as drawn),
+//                 golive (frames drawn as they came) }
+//   interp_set{ even = bool, fps = 0|N|"auto", census = bool, maxd = n, twod = bool, sync = bool, margin = ms }
 //   interp_replay(alpha [, shot_path [, which]]) -> ok — replay frame k at α now and present it (+ a shot of that
 //                 present, which 1 = game buffer); α < 0 = present the game target as it is (the real frame k)
 #ifndef CML_INTERP_H

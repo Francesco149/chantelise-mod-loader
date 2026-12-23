@@ -40,6 +40,26 @@ spirits were not drawn. Microsoft's runtime is stricter than wine and DXVK (`m4x
 - **Shown once, as drawn**: frames through the frame texture (after-image of a hit, pause blur, cross-fade) and frames laid over the last one without a clear (pause steps 3 to 12). For their length the picture runs at 60. The magic circle's small target does not count.
 - A cut (view turned by more than 0.35 in any term, or the eye moved 12 units) snaps.
 
+## Below 60 Hz (`even=`, on by default)
+On a display that takes fewer than 60 pictures a second (`core/pace.c` finds it) the game still ticks 60 times. Shown as they are, the newest ticks step 1, 2, 1, 2 at 40 Hz. With `even=1`
+each picture is the one of its own moment: refresh minus a constant delay, blended between the two ticks around it by the same rules as above.
+- **A tick that is not shown is not drawn.** The game's own draw runs every tick (joints, camera, `rand()`), but its draw calls are only recorded; the GPU gets one replay a refresh: 40 pictures instead of 60.
+- **Delay**: just over the longest wait a newest tick has for its refresh, 15 to 21 ms on the Deck; without it the wait changes from picture to picture (9 and 17 ms at 40 Hz). So 3 to 8 ms more on average, never much over the longest one before.
+- **As drawn**: after-image of a hit, opening and open pause menu, cross-fades, loads. There the newest tick is shown (one and two by turns), byte for byte retail's picture. Fades are 2D over the scene: the scene moves evenly, the shade is the nearest tick's.
+- 2D (menus, windows, numbers) steps with the ticks, as at high refresh. A cut or teleport snaps to the later tick: it is never between two places.
+- 60 Hz and above, `cml det` and lockstep do not come here.
+
+Unevenness = how far a step is from the mean of its neighbours, on average, in parts of the mean step (`tests/even.py`: retail under lockstep, pictures 854x480, town):
+
+| | game time a picture | turning camera | running past houses | a standing woman (sprite) while the camera moves |
+|---|---|---|---|---|
+| 30 Hz before / after | 2.00 / 2.00 ticks | 0.02 / 0.02 | 0.01 / 0.01 | 0.04 / 0.04 |
+| 40 Hz | 1 to 2 / 1.50 | 0.66 / 0.01 | 0.54 / 0.01 | 0.67 / 0.04 |
+| 45 Hz | 1 to 2 / 1.33 | 0.49 / 0.01 | 0.41 / 0.01 | 0.50 / 0.04 |
+| 50 Hz | 1 to 2 / 1.20 | 0.33 / 0.01 | 0.29 / 0.02 | 0.36 / 0.05 |
+
+At 40 Hz the background of a turn moves 25, 50, 25, 50 pixels before, 37, 37, 37 after. 30 Hz is two whole ticks either way.
+
 ## Changing settings live (`mod.gfx.apply`)
 While the output is a window (`windowed`, `borderless`) nothing is reset: another swap chain, our targets, retail's three target textures (its own maker `0x464ec0`) and the aspect in the models' projection
 constant are replaced between two frames (`soft_apply()`, `mod.screen.applied()` counts). The blurred picture behind an open pause menu is carried over. Into, out of and within `exclusive` it goes through retail's lost-device path, which
@@ -70,4 +90,5 @@ A live settings change: 2 to 21 ms without a Reset (once 120 ms on a loaded mach
 
 ## Known limits
 - After thirteen or so different places entered by warps alone the game's own texture table is full and it stops at a message box (also with `backend=d3d8`); a scene change empties it. Only the test mod `tour` gets there.
-- During the after-image of a hit the picture runs at 60.
+- During the after-image of a hit the picture runs at 60; below 60 Hz it steps in whole ticks.
+- `fps=` above 60 on a display held below 60 (an OLED Deck at 90 with a limit of 45): the high-refresh path presents and nothing caps it. Not tried; leave `fps=60` there.

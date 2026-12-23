@@ -8,7 +8,7 @@
 //
 // Low-refresh cap: when the display takes fewer than 60 frames a second, only the last tick before each vblank is
 // presented and the others' Presents are swallowed (the frame was drawn into the shim's game target; nothing in game
-// memory changes).  That Present blocks less than a tick, which retail's leftover absorbs: the sim stays at 60.
+// memory changes; with even motion it was not even drawn, and the picture shown is one between two ticks: interp.h).  That Present blocks less than a tick, which retail's leftover absorbs: the sim stays at 60.
 // Other changes of the display are found by a probe (a burst of Presents on every tick) when the Presents behave differently.
 // While a loader thread runs, a Present that waited is followed by a pause (pace.c "loader threads against the vsync wait"):
 // maps load up to ten times faster.

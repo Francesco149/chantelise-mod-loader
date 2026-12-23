@@ -130,6 +130,12 @@ values      = ["auto", "off", "30", "40", "45", "50"]
 label       = "Low-refresh pacing"
 description = "For a display slower than 60 Hz (Steam Deck at 40 Hz, Steam's frame limiter), where a game tied to its frame rate runs slow. auto = measure the display and show fewer frames while the game keeps its speed; N = always N frames a second; off = the game's own behaviour."
 
+[config.even]
+type        = "bool"
+default     = true
+label       = "Even motion below 60 Hz"
+description = "Where the screen shows fewer than 60 pictures a second, each is drawn at its own moment between two game ticks: movement is even instead of stepping one and two ticks by turns. Costs no more power. Off = the newest tick's picture, a few milliseconds fresher."
+
 [config.powersave]
 type        = "string"
 default     = "auto"

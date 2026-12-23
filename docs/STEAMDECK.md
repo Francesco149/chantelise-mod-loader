@@ -11,7 +11,7 @@ If the game has never run on this Deck, start it once from Steam first. Started 
 
 | | without | with the loader |
 |---|---|---|
-| speed at 40 / 50 Hz or a 30 fps limit | slow motion (40 Hz = two thirds) | full speed |
+| speed at 40 / 50 Hz or a 30 fps limit | slow motion (40 Hz = two thirds) | full speed, even movement |
 | picture | squashed, black sides | the whole 1280x800, more to see at the sides |
 | battery: chip power in town | 8.6 W | 4.1 W |
 | music | silent every second pass, tracks resume in the middle | loops, starts from the start |
@@ -19,8 +19,8 @@ If the game has never run on this Deck, start it once from Steam first. Started 
 | right stick | turns only, one speed, at full tilt | free camera |
 
 **Settings worth changing**
-- Longest battery: Quick Access, TDP limit **3 W** (town, forest and mines keep full speed; 4 W saves next to nothing over no limit). 40 Hz alone hardly saves anything: the game still draws 60 times a second.
-- 60 Hz is the smoothest: at 40 Hz the speed is right, but the pictures step one and two ticks by turns.
+- Longest battery: Quick Access, TDP limit **3 W** (town, forest and mines keep full speed; 4 W saves next to nothing over no limit). 40 Hz alone saves 0.2 to 0.4 W: the game still thinks 60 times a second.
+- 60 Hz is the smoothest. At 40, 45 and 50 Hz movement is even too (*Even motion below 60 Hz* in the loader's settings, on), with fewer pictures.
 - Render Scale 2x (Options, Display Settings): calmer edges, more power. Not measured here.
 
 **Buttons** (Steam's own layout, "Gamepad with Camera Controls"; nothing to set)
@@ -65,6 +65,24 @@ Longest tick gap standing still: 17 to 21 ms, once 38 ms (map 9, 40 Hz). Repeats
 the loader and five mods cost 0.1 to 0.6 W. TDP 15 W unless said.
 
 `main` = CPU % of the game's main thread. "Shown" = frames that reach the panel.
+
+### Even motion (2026-12-23, `even=0` / `even=1` by turns, three times each, 40 s; TDP 15 W, 40 Hz)
+| place | APU W off / on | main % | GPU busy % |
+|---|---|---|---|
+| town | 3.88 / 3.85 (3.86 to 3.90 / 3.72 to 3.98) | 22.4 / 24.7 | 9.8 / 7.7 |
+| map 40 | 3.90 / 3.90 (3.75 to 4.03 / 3.82 to 4.00) | 23.5 / 26.0 | 10.6 / 7.1 |
+
+No difference in power: recording and a replay (0.55 ms) cost the main thread 2 to 3 %, the 20 pictures a second not drawn give it back on the GPU. So it is on by default.
+Game time between shown pictures, from the loader, 150 pictures each:
+
+| | off | on |
+|---|---|---|
+| 30 Hz | 2.00 | 2.00 |
+| 40 Hz | 1.00 to 2.00, uneven 0.67 | 1.50, 0.000 (also turning and running) |
+| 45 Hz | 1.00 to 2.00, 0.50 | 1.33, 0.000 |
+| 50 Hz | 1.00 to 2.00, 0.34 | 1.20, 0.001 |
+
+60 ticks a second in all of them. `tests/lua/even.lua` passes there (cap found, off and on, device reset). The ten ticks of the probe every two minutes are still a hitch.
 
 ### Causes and fixes
 | problem | cause | fix |
@@ -123,5 +141,5 @@ tools/deck/deck lua 'return mod.gfx.pace_trace(150)'          # P = shown, the b
 - The shortcut shows after Steam restarts (`steam -shutdown` in Game Mode: the session starts it again, and may install a waiting client update).
 
 ### Open
-- Pictures between two ticks at 40 / 50 Hz (`core/interp.c` runs above 61 Hz only): would make 40 Hz even. On the OLED Deck's 90 Hz `fps=auto` should do it: not tried, no such Deck here.
+- On the OLED Deck's 90 Hz `fps=auto` should do it: not tried, no such Deck here.
 - Map 28's 2 s load. Sleep and wake, the real sticks and grips, battery draw unplugged, a docked screen: human queue in HANDOFF.
