@@ -204,6 +204,7 @@ static void push_ui(lua_State *L) {
         lua_pushcfunction(L, l_anchor); lua_setfield(L, -2, "anchor");
         lua_pushcfunction(L, l_watermark); lua_setfield(L, -2, "watermark");
         input_push_lua(L); lua_setfield(L, -2, "input");
+        gb_push_lua(L); lua_setfield(L, -2, "game");              // mod.game: button names for the pages' texts
         lua_pushcfunction(L, l_frame);
         if (lua_pcall(L, 6, 1, 0) != 0) { ml_log("[ui] ui.lua failed: %s", lua_tostring(L, -1)); lua_pop(L, 1); lua_pushnil(L); return; }
         g_ui_ref = luaL_ref(L, LUA_REGISTRYINDEX);

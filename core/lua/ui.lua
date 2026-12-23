@@ -210,9 +210,13 @@ function N.panel(x, y, w, h, argb)
   if not anchor_side then assets.anchor('C') end
   filter(1)                                                  -- as the game: no seams between the nine pieces
   local rec = ffi.cast(PINT, WINDOW)
+  -- quad_add() cuts a place down to whole pixels and leaves the size as it is: at any scale but whole ones the pieces would part by a
+  -- pixel or lie over each other.  So the four lines each way are put on whole pixels here.
+  local k = i32(0x52bda0) / 640
+  local function px(v) return floor(v * k + 0.01) end
+  local X, Y = { [0] = px(x), px(x + 20), px(x + w - 20), px(x + w) }, { [0] = px(y), px(y + 20), px(y + h - 20), px(y + h) }
   for r = 0, 2 do for c = 0, 2 do
-    add(rec, c == 0 and x or c == 1 and x + 20 or x + w - 20, r == 0 and y or r == 1 and y + 20 or y + h - 20,
-        c == 1 and w - 40 or 20, r == 1 and h - 40 or 20, 20 * c, 20 * r, 20 * c + 20, 20 * r + 20, argb)
+    add(rec, (X[c] + 0.01) / k, (Y[r] + 0.01) / k, (X[c + 1] - X[c]) / k, (Y[r + 1] - Y[r]) / k, 20 * c, 20 * r, 20 * c + 20, 20 * r + 20, argb)
   end end
   FLUSH()
   filter(2)
@@ -301,7 +305,7 @@ local st = { host = nil, page = 0, row = 0, top = 0, header = false }
 local L = {
   title = { cx = 320, cy = 352, w = 460, h = 160, y0 = 266, pitch = 28, vis = 5, hdx = -44, hdy = 14, wrap = true,
             sel = 0xfffefe00, norm = 0xfffefefe, dim = 0xff808080 },
-  pause = { cx = 240, cy = 190, w = 430, h = 240, y0 = 82, pitch = 38, vis = 6, hdx = -8, hdy = 0, wrap = false,
+  pause = { cx = 240, cy = 182, w = 430, h = 224, y0 = 77, pitch = 37, vis = 6, hdx = -8, hdy = 0, wrap = false,
             sel = 0xffffffff, norm = 0xffffffff, dim = 0xff808080 },
 }
 L.hub = L.pause
@@ -310,7 +314,7 @@ L.hub = L.pause
 -- pause menu's own extra entry.  Row = { label, value = fn → string | nil, step = fn(dir) → false = nothing changed,
 -- activate = fn, alt = fn (Button 3), help = string | fn, enabled = fn, swatch = fn → argb, center = bool }.
 -- The page: .rows (may be changed any time), .width (inner width), .visible (rows shown at most), .hidden, .on_open(page),
--- .on_close(page), .on_change(page, row) after a row changed something, .draw(slide_x, slide_y, row) for more pictures.
+-- .order (lower = earlier, 50 = as made), .on_close(page), .on_change(page, row) after a row changed something, .draw(slide_x, slide_y, row) for more pictures.
 function N.page(menu, title, rows, owner)
   local hosts = (menu == 'title.options' and { title = true }) or (menu == 'pause.options' and { pause = true })
              or (menu == 'pause' and { hub = true }) or { title = true, pause = true }
@@ -376,10 +380,20 @@ function N.number(t)
 end
 function N.button(t) return { label = t.label, activate = t.activate, help = t.help, enabled = t.enabled, center = t.center, value = t.value } end
 
-local function host_pages(h)
+local function host_pages(h)                              -- by .order (50 = as they were made)
   local t = {}
-  for _, p in ipairs(pages) do if p.hosts[h] and not p.hidden then t[#t + 1] = p end end
+  for i, p in ipairs(pages) do if p.hosts[h] and not p.hidden then t[#t + 1] = p; p.nth = i end end
+  table.sort(t, function(a, b)
+    local x, y = a.order or 50, b.order or 50
+    if x ~= y then return x < y end
+    return a.nth < b.nth
+  end)
   return t
+end
+-- our own texts say "Button 3"; the player reads the name of the key or pad button he has there
+local function named(s)
+  local T = assets.game and assets.game.text
+  return T and T.named and s and T.named(s) or s
 end
 local function enabled(r) return not r.enabled or r.enabled() end
 local function call(what, f, ...)
@@ -514,14 +528,16 @@ local function change(p, what, f, ...)
   if ok and ch ~= false then call('on_change', p.on_change, p, p.rows[st.row + 1]); selected(p) return true end
   return false
 end
-function switch(dir)
+function switch(dir, keep_row)
   local n = #host_pages(st.host)
   if st.host == 'hub' then
     if n < 2 then return end
     st.page = (st.page - 1 + dir) % n + 1
   else st.page = (st.page + dir) % (n + 1) end
-  st.row, st.top, st.header = 0, 0, true
-  show(current())
+  st.row, st.top, st.header = 0, 0, not keep_row
+  local p = current()
+  show(p)
+  if p and #p.rows == 0 then st.header = true end
   SE(MOVE)
 end
 function row_act(p, r, dir)                          -- Left / Right (dir) or confirm (nil)
@@ -545,6 +561,7 @@ local function input(h)
   local mpr = mouse_input(h)
   if mpr == 'done' then hand(); return 0, 0 elseif mpr == 'back' then B = true end
   if B then return 0x20, 0 end
+  if band(pr, 0x600) ~= 0 then switch(band(pr, 0x200) ~= 0 and -1 or 1, not st.header); hand(); return 0, 0 end   -- the camera's two: the next page, from any row
   local p = current()
   if st.header then
     if nL then switch(-1) elseif nR or A then switch(1)
@@ -599,7 +616,8 @@ local function help_of(p)
   local r = not st.header and p and p.rows[st.row + 1]
   local h = r and r.help
   if type(h) == 'function' then local ok, v = pcall(h); h = ok and v or nil end
-  return h
+  if type(h) == 'table' then local t = {} for i, s in ipairs(h) do t[i] = named(s) end return t end
+  return named(h)
 end
 local ARROW_L, ARROW_R, ARROW_U, ARROW_D = '\129\169', '\129\168', '\129\170', '\129\171'
 local function render_page(h, dx)
@@ -622,7 +640,7 @@ local function render_page(h, dx)
     local v = value_of(r)
     if r.center then N.text(cx, y, r.label, col, 1, 'c')
     else
-      fitted(xl, y, r.label, (v and xv or xr) - xl - 10, col, 1)
+      fitted(xl, y, r.label, (v and xv or xr) - xl - 16, col, 1)
       if v then
         local vx = xv
         local sw = r.swatch and select(2, pcall(r.swatch))
@@ -671,7 +689,7 @@ local function render_head_pause(h, dx)
   N.text(266 + dx, PAGES_Y, ('%s %d/%d %s'):format(ARROW_L, i, n, ARROW_R), col, 0.85)
   if st.header then N.text(48, 372, 'Left / Right: turn the page.', 0xffffffff)
   elseif h == 'pause' and st.page == 0 and i32(0x9e8873c) == 0 then
-    N.text(48, 412, 'Up: more pages, from your mods.', 0xffffffff)
+    fitted(48, 412, named('Up, or Button 6 / Button 7: more pages, from your mods.'), 540, 0xffffffff, 1)
   end
 end
 local function pause_hand(dx)                                  -- as pausepages.c hand()
@@ -980,5 +998,6 @@ N.install()
 function N.state() return { host = st.host, page = st.page, row = st.row, top = st.top, header = st.header, pages = #pages,
                             title = (current() or {}).title } end
 function N.pages() local t = {} for i, p in ipairs(pages) do t[i] = p.title end return t end
+N.named = named
 
 return N

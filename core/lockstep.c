@@ -4,6 +4,7 @@
 #include "callsite.h"
 #include "config.h"
 #include "input.h"
+#include "d3d9_shim.h"
 #include "mem.h"
 #include "loader_internal.h"
 
@@ -339,7 +340,9 @@ int ls_bringup(void) {
         char p[MAX_PATH]; _snprintf(p, MAX_PATH, "%strace.txt", g_gamedir);
         g_trace = fopen(p, "w");
         for (const char *w = config_get_str("watch", ""); *w && g_nwatch < 64; ) {
-            g_watch[g_nwatch++] = (uint32_t)strtoul(w, (char **)&w, 16);
+            uint32_t va = (uint32_t)strtoul(w, (char **)&w, 16);
+            if (va >= EN_DATA_LO && va < EN_DATA_HI - 3) g_watch[g_nwatch++] = va;
+            else if (*w && *w != ',' && *w != ' ') break;
             while (*w == ',' || *w == ' ') w++;
         }
     }
@@ -379,11 +382,13 @@ static int l_active(lua_State *L) { lua_pushboolean(L, g_on); return 1; }
 static int l_frame(lua_State *L)  { lua_pushnumber(L, g_frame); return 1; }
 static int l_hash(lua_State *L)   { char b[24]; _snprintf(b, sizeof b, "%016llx", (unsigned long long)ls_state_hash()); lua_pushstring(L, b); return 1; }
 static int l_dump(lua_State *L)   { lua_pushboolean(L, dump_state(luaL_checkstring(L, 1))); return 1; }
+static int l_draw(lua_State *L)   { shim9_draw(lua_toboolean(L, 1)); return 0; }
 void ls_install_lua(lua_State *L, int idx) {
     lua_newtable(L);
     lua_pushcfunction(L, l_active); lua_setfield(L, -2, "active");
     lua_pushcfunction(L, l_frame);  lua_setfield(L, -2, "frame");
     lua_pushcfunction(L, l_hash);   lua_setfield(L, -2, "hash");
     lua_pushcfunction(L, l_dump);   lua_setfield(L, -2, "dump");
+    lua_pushcfunction(L, l_draw);   lua_setfield(L, -2, "draw");
     lua_setfield(L, idx, "lockstep");
 }

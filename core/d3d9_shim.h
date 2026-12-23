@@ -45,4 +45,5 @@ int   shot_write_bmp(const char *path, const void *bits, int pitch, unsigned w, 
 }
 #endif
 
+void shim9_draw(int on);   // lockstep with draw=0: draw from now on, or no more
 #endif

@@ -153,14 +153,14 @@ local function make_config(modid, toml_path, ui, store)
   end
 
   -- every visible setting back to its default
-  function cfg.reset()
-    for _, key in ipairs(order) do if not schema[key].hidden then cfg.set(key, schema[key].default) end end
+  function cfg.reset(keys)                                       -- keys: only these
+    for _, key in ipairs(keys or order) do if schema[key] and not schema[key].hidden then cfg.set(key, schema[key].default) end end
   end
 
   -- ── the generated Options page ──
   -- page{ title =, menu = "options" (default) | "title.options" | "pause.options" | "pause", keys = { … } (default:
   -- every setting not `hidden`, in mod.toml order), preset_row = true (default when the mod declares presets),
-  -- reset_row = true (a "Default settings" button; Button 3 on a row puts that one back), width = } → the ui page (rows may be edited / appended afterwards)
+  -- order = 50 (the page's place among all mods'), reset_row = true (a "Default settings" button; Button 3 on a row puts that one back), width = } → the ui page (rows may be edited / appended afterwards)
   function cfg.row(key)
     local spec = schema[key]
     if not spec then return nil end
@@ -218,10 +218,10 @@ local function make_config(modid, toml_path, ui, store)
       if spec and (t.keys or not spec.hidden) then rows[#rows + 1] = cfg.row(key) end
     end
     if t.reset_row ~= false and #rows > 1 then
-      rows[#rows + 1] = ui.button{ label = 'Default settings', activate = cfg.reset, help = 'Puts every row of this page back.' }
+      rows[#rows + 1] = ui.button{ label = 'Default settings', activate = function() cfg.reset(t.keys) end, help = 'Puts every row of this page back.' }
     end
     local p = ui.page(t.menu or 'options', t.title or modid, rows, modid)
-    p.width = t.width
+    p.width, p.order = t.width, t.order
     return p
   end
   return cfg

@@ -471,7 +471,7 @@ function B.save(mem, _, hook, log, _, _, x)
 end
 
 -- ── texts ──
-function B.text(mem, _, hook, log)
+function B.text(mem, _, hook, log, _, _, ex)
   local M = {}
   local list, hooked, buf = {}, false, nil
   -- fn(text) → another text or nil: what the sisters say in a bubble (at most four lines, <BR> between them)
@@ -517,6 +517,30 @@ function B.text(mem, _, hook, log)
       end
     end
   end
+  -- is a button or key (the names above) one of the game's own here?  → its action 1 .. 7, or nil
+  function M.bound(name, pad) for a = 1, 7 do if M.button(a, pad) == name then return a end end end
+  -- a mod's own button, so that two mods do not both act on one press: claim('qol', 'L3') → true, or false and who has it;
+  -- claim('qol', nil) gives it back.  First come, first served.  Names: L3 R3 View …, or a key's
+  local claims = {}
+  function M.claim(who, name)
+    for k, w in pairs(claims) do if w == who then claims[k] = nil end end
+    if not name then return true end
+    if claims[name] then return false, claims[name] end
+    claims[name] = who
+    return true
+  end
+  -- what the player used last: true = a pad
+  local pad = false
+  if ex and ex.on_tick then
+    ex.on_tick(function()
+      local g = ex.input.gamepad()
+      if g and ((g.buttons or 0) ~= 0 or math.abs(g.lx) + math.abs(g.ly) + math.abs(g.rx) + math.abs(g.ry) > .5) then pad = true
+      elseif ex.input.mask() ~= 0 then pad = false end
+    end)
+  end
+  function M.pad() return pad end
+  -- "Button 3: back" → "X: back" or "C: back"; a button with nothing bound keeps its number
+  function M.named(s) return (tostring(s):gsub('Button (%d)', function(d) return M.button(tonumber(d), pad) end)) end
   return M
 end
 

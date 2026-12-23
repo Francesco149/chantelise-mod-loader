@@ -27,6 +27,7 @@ import argparse
 import binascii
 import glob
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -697,6 +698,9 @@ def cmd_replay(a):
     bad = 0
     for sc in a.scenario:
         a.movie = resolve_movie(sc)
+        if '{"wait"' in open(a.movie).read():
+            print(f"SKIP     {sc}: a segmented trace (waits for anchors), only rhost plays it")
+            continue
         with open(os.path.join(os.path.dirname(a.movie), "expected.wine-headless.json")) as f:
             exp = json.load(f)
         a.end_at, a.hash_every, a.also_dump, a.tag = int(exp["frame"]), 0, [], "replay"
@@ -704,8 +708,10 @@ def cmd_replay(a):
         res, _, _ = det_run(a.run, a, a.mods or "", movie_save(a.movie) or "@fresh")
         ok = res["rng"] == exp["rng"] and res["scene"] == str(exp["scene"])
         bad += not ok
+        sv = os.path.join(run_dir(a.run), "save.dat")
+        sha = hashlib.sha256(open(sv, "rb").read()).hexdigest()[:12] if os.path.exists(sv) else "-"
         print(f"{'SAME' if ok else 'DRIFTED'}  {os.path.basename(os.path.dirname(a.movie)):22} tick {exp['frame']:>6}  rng {res['rng']} / {exp['rng']}  "
-              f"scene {res['scene']} / {exp['scene']}  {time.time() - t0:.0f} s  mods {a.mods or '-'}", flush=True)
+              f"scene {res['scene']} / {exp['scene']}  {time.time() - t0:.0f} s  save.dat {sha}  mods {a.mods or '-'}", flush=True)
     sys.exit(1 if bad else 0)
 
 

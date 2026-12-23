@@ -8,9 +8,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALL = "display,guide,modern-camera,qol,wardrobe"
 WIDE = ["width=854", "height=480", "aspect=fill"]
 SAVE = "eda1a47743de6867"
-# script → mods it needs, how to start, taps from the title, seconds
+# script → mods it needs, how to start, taps from the title; alone: it walks over the pages and wants only its own there
 T = {
-    "ui": dict(mods="ui_demo", save=SAVE, cfg=WIDE),
+    "ui": dict(alone=True, mods="ui_demo", save=SAVE, cfg=WIDE),
     "ui_display": dict(mods="display", save=SAVE, cfg=WIDE),
     "wardrobe": dict(mods="wardrobe", save="aa25900b", cfg=WIDE),
     "camera": dict(mods="modern-camera", movie="leg-16-palace", cut=1200, cfg=[]),
@@ -20,6 +20,7 @@ T = {
     "qol_retry": dict(mods="qol", save=SAVE, cfg=[]),
     "qol_rows": dict(mods="qol", save=SAVE, cfg=WIDE),
     "qol_hud": dict(mods="qol", save=SAVE, cfg=["width=1280", "height=720", "aspect=fill", "hud=100"], modcfg=["qol.boss_gauge=true"]),
+    "together": dict(mods="", save=SAVE, cfg=WIDE),
     "gfx": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),
     "wide": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),
     "apply": dict(mods="", movie="pause-pages", cut=330, cfg=WIDE),
@@ -37,7 +38,7 @@ def main():
     bad = 0
     for name in (a.only.split(",") if a.only else T):
         t = T[name]
-        mods = [m for m in (t["mods"] if a.alone else ALL + "," + t["mods"]).split(",") if m]
+        mods = [m for m in (t["mods"] if a.alone or t.get("alone") else ALL + "," + t["mods"]).split(",") if m]
         mods = ",".join(dict.fromkeys(mods))
         up = ["up", a.run, "--mods", mods, "--cfg", "mute=1", *t["cfg"]]
         if "movie" in t: up += ["--movie", t["movie"], "--cut", str(t["cut"]), "--end-at", "99999999"]
@@ -52,7 +53,7 @@ def main():
         if rc == 0: rc, out = cml("test", a.run, f"tests/lua/{name}.lua", "--timeout", "560")
         m = re.search(r"(\d+) passed, (\d+) failed", out)
         log = subprocess.run([os.path.join(ROOT, "tools", "cml"), "log", a.run, "-n", "100000"], capture_output=True, text=True).stdout
-        errs = [l for l in log.splitlines() if re.search(r"error|disabled|faulted|traceback|crash", l, re.I) and "GetLastError" not in l]
+        errs = [l for l in log.splitlines() if re.search(r"error|disabled|faulted|traceback|crash", l, re.I) and " 0 disabled" not in l]
         cml("down", a.run)
         ok = m and m.group(2) == "0"
         bad += not ok

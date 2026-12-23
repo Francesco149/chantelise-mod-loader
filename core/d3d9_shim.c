@@ -53,16 +53,20 @@ static HRESULT STDMETHODCALLTYPE my_IDirect3DDevice9_TestCooperativeLevel(IDirec
 
 #include "d3d9_fwd.h"   // generated: fwd_* thunks + g_IDirect3D9_vt / g_IDirect3DDevice9_vt
 
+static int g_draw_now;                          // mod.lockstep.draw(true): from here on it is drawn
+void shim9_draw(int on) { g_draw_now = on; }
 // draw=0 (lockstep only): the game does all its work, the card none; a whole recording in a few minutes (cml replay)
-static HRESULT STDMETHODCALLTYPE no_dp(IDirect3DDevice9 *d, D3DPRIMITIVETYPE t, UINT v, UINT n) { (void)d; (void)t; (void)v; (void)n; return D3D_OK; }
+static HRESULT STDMETHODCALLTYPE no_dp(IDirect3DDevice9 *d, D3DPRIMITIVETYPE t, UINT v, UINT n) {
+    return g_draw_now ? g_IDirect3DDevice9_vt.DrawPrimitive(d, t, v, n) : D3D_OK;
+}
 static HRESULT STDMETHODCALLTYPE no_dip(IDirect3DDevice9 *d, D3DPRIMITIVETYPE t, INT b, UINT m, UINT nv, UINT i, UINT n) {
-    (void)d; (void)t; (void)b; (void)m; (void)nv; (void)i; (void)n; return D3D_OK;
+    return g_draw_now ? g_IDirect3DDevice9_vt.DrawIndexedPrimitive(d, t, b, m, nv, i, n) : D3D_OK;
 }
 static HRESULT STDMETHODCALLTYPE no_dpup(IDirect3DDevice9 *d, D3DPRIMITIVETYPE t, UINT n, const void *p, UINT s) {
-    (void)d; (void)t; (void)n; (void)p; (void)s; return D3D_OK;
+    return g_draw_now ? g_IDirect3DDevice9_vt.DrawPrimitiveUP(d, t, n, p, s) : D3D_OK;
 }
 static HRESULT STDMETHODCALLTYPE no_dipup(IDirect3DDevice9 *d, D3DPRIMITIVETYPE t, UINT m, UINT nv, UINT n, const void *i, D3DFORMAT f, const void *p, UINT s) {
-    (void)d; (void)t; (void)m; (void)nv; (void)n; (void)i; (void)f; (void)p; (void)s; return D3D_OK;
+    return g_draw_now ? g_IDirect3DDevice9_vt.DrawIndexedPrimitiveUP(d, t, m, nv, n, i, f, p, s) : D3D_OK;
 }
 static const IDirect3DDevice9Vtbl *undrawn_vt(void) {
     static IDirect3DDevice9Vtbl v;

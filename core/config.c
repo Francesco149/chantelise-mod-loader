@@ -11,7 +11,7 @@
 
 // ── cml_loader.cfg (the loader's own settings — read-only, never rewritten) ──
 #define MAX_KV 32
-static struct { char key[48], val[80]; } g_kv[MAX_KV];
+static struct { char key[48], val[288]; } g_kv[MAX_KV];   // a value may be a path
 static int g_nkv;
 
 // ── cml_mods.cfg (per-mod values, "<modid>.<setting>" — machine-managed, rewritable) ──
@@ -44,8 +44,8 @@ static int read_kv(const char *path, void *rows, int max, size_t stride, size_t 
         *eq = 0;
         char *k = trim(s), *v = trim(eq + 1);
         char *krow = (char *)rows + (size_t)n * stride;
-        _snprintf(krow, ksz, "%s", k);
-        _snprintf(krow + ksz, vsz, "%s", v);
+        _snprintf(krow, ksz, "%s", k); krow[ksz - 1] = 0;
+        _snprintf(krow + ksz, vsz, "%s", v); krow[ksz + vsz - 1] = 0;
         n++;
     }
     fclose(f);

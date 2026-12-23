@@ -22,7 +22,7 @@
 // Keys (cml_loader.cfg): lockstep=1  pace=turbo|realtime  seed=19937 (none = keep retail's)
 //   movie=PATH (replay)  record=PATH (real devices → a flat trace; use pace=realtime)
 //   hash_every=N (log `hash f<F> sem=<16 hex>` every N ticks)  dump_at=F,F,..  end_at=F
-//   draw=0 (nothing is drawn, all else as ever: fast)
+//   draw=0 (nothing is drawn, all else as ever: fast; mod.lockstep.draw(true) = from now on it is)
 //   trace=1 [watch=VA,VA..] (trace.txt, a line a tick in rhost's format: tools/lockdiff.py finds the first difference)
 //   volatile=PATH (dword addresses left out of the semantic hash)
 // At end_at: `RESULT frame=F sem=… rng=…` in cml.log (the run keeps going, paused input).
@@ -39,6 +39,6 @@ uint32_t ls_frame(void);                   // tick calls so far (lockstep frame)
 int      ls_replay_mask(uint16_t *mask);   // input pre: 1 = replaying (mask = the movie's for this tick)
 void     ls_record_mask(uint16_t mask);    // input post: the real poll's mask (recording)
 void     ls_note_esc(void);                // WndProc saw an ESC keydown (recording)
-void     ls_install_lua(struct lua_State *L, int mod_idx);   // mod.lockstep {active, frame, hash, dump}
+void     ls_install_lua(struct lua_State *L, int mod_idx);   // mod.lockstep {active, frame, hash, dump, draw}
 
 #endif

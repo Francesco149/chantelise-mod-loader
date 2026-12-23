@@ -2,6 +2,7 @@
 // core/lua/game.lua.  Each is a togglable binding (game_bindings.h): mod.game.disable("save") hides it.
 #include "interp.h"
 #include "game_bindings.h"
+#include "input.h"
 #include "lua_host.h"
 #include "assets.h"
 #include "executor.h"
@@ -63,6 +64,7 @@ static void build(lua_State *L, const char *id) {
     lua_newtable(L); interp_push_lua(L);   // extras: the gfx interp functions (camera: interp_view)
     store_push_module(L); lua_setfield(L, -2, "store");
     assets_push_lua(L); lua_setfield(L, -2, "assets");    // sprites: sheet replacement + reload
+    input_push_lua(L); lua_setfield(L, -2, "input");
     exec_push_on_ev(L, EXEC_EV_TICK); lua_setfield(L, -2, "on_tick");
     exec_push_on_ev(L, EXEC_EV_PRESENT); lua_setfield(L, -2, "on_present");
     exec_push_on_render(L); lua_setfield(L, -2, "on_render");
