@@ -31,8 +31,8 @@ pub const BIN_NAME: &str = if cfg!(windows) { "chantelise-launcher.exe" } else {
 /// A fresh Steam Deck / Linux install's `cml_loader.cfg`: borderless at the screen's size, pacing for low refresh
 /// rates, power saver.
 pub const LINUX_DEFAULT_CFG: &str = "# written by the launcher's setup; edit freely\ndisplay=borderless\naspect=fill\nvsync=on\npace=auto\npowersave=auto\n";
-/// A fresh Windows install: borderless at the desktop size.
-pub const WINDOWS_DEFAULT_CFG: &str = "display=borderless\n";
+/// A fresh Windows install: borderless at the desktop size, the picture as wide as the screen.
+pub const WINDOWS_DEFAULT_CFG: &str = "display=borderless\naspect=fill\nvsync=on\n";
 
 /// Per-user data dir: `~/.local/share/chantelise-mod-loader` (XDG) / `%LOCALAPPDATA%\chantelise-mod-loader`.
 pub fn data_dir() -> PathBuf {
@@ -429,6 +429,19 @@ pub fn log(line: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(data_dir().join("launcher.log")) {
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let _ = writeln!(f, "{t} {line}");
+    }
+}
+
+/// An error for the player: what Windows' refusal to write means and what helps; anything else as it is.
+pub fn plain(e: &anyhow::Error) -> String {
+    let code = e.chain().find_map(|c| c.downcast_ref::<std::io::Error>()).and_then(|e| e.raw_os_error());
+    match code {
+        Some(5) if cfg!(windows) => format!(
+            "Windows doesn't let this program change the game folder. Close it, right-click it, choose “Run as administrator” and try again. \
+             Better: move the game out of the protected folder (Steam: Properties → Installed Files → Move install folder).  [{e:#}]"
+        ),
+        Some(32) if cfg!(windows) => format!("another program is using a file in the game folder: quit the game and try again.  [{e:#}]"),
+        _ => format!("{e:#}"),
     }
 }
 

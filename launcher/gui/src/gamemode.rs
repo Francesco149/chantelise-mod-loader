@@ -79,7 +79,7 @@ fn row(ui: &mut egui::Ui, text: &str, sub: Option<&str>, accent: bool) -> egui::
         job.append(&format!("   {s}"), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(18.0), color: DIM, ..Default::default() });
     }
     let fill = if accent { egui::Color32::from_rgb(64, 44, 96) } else { egui::Color32::from_rgb(38, 34, 64) };
-    let r = ui.add_sized([ui.available_width(), 54.0], egui::Button::new(job).fill(fill).corner_radius(10.0));
+    let r = ui.add_sized([ui.available_width(), 54.0], egui::Button::new(job).truncate().fill(fill).corner_radius(10.0));
     if ui.memory(|m| m.has_focus(r.id)) {
         // the controller's cursor (egui's own focus; Response::has_focus also needs OS window focus): a gold frame on the focused row
         ui.painter().rect_stroke(r.rect.expand(2.0), 12.0_f32, egui::Stroke::new(3.0_f32, GOLD), egui::StrokeKind::Outside);
@@ -364,7 +364,10 @@ impl App {
         if keep.clicked() || all.clicked() {
             let log = self.run_uninstall(all.clicked());
             let ok = !log.iter().any(|l| l.starts_with('✗'));
-            let body = format!("{}\n\n“{}” stays in your library until you remove it there (Options → Manage); it can install the mods again.", log.join("\n"), platform::SHORTCUT_NAME);
+            let mut body = log.join("\n");
+            if !cfg!(windows) {
+                body += &format!("\n\n“{}” stays in your library until you remove it there (Options → Manage); it can install the mods again.", platform::SHORTCUT_NAME);
+            }
             self.note(if ok { "Chantelise is as Steam installed it" } else { "Not everything worked" }, body, false);
         }
     }
@@ -378,7 +381,7 @@ impl App {
         let mut log = Vec::new();
         let mut step = |what: &str, r: anyhow::Result<()>| log.push(match r {
             Ok(()) => format!("✓ {what}"),
-            Err(e) => format!("✗ {what}: {e:#}"),
+            Err(e) => format!("✗ {what}: {}", platform::plain(&e)),
         });
         step("mod loader removed (d3d8.dll)", self.proxy_installer().uninstall(&g));
         step("the game's own Configuration Tool is back", g.restore_config_tool());
@@ -418,7 +421,7 @@ impl App {
         };
         self.proxy = self.detect_proxy();
         if let Err(e) = r {
-            return self.note("Couldn't prepare the game", format!("{e:#}"), false);
+            return self.note("Couldn't prepare the game", platform::plain(&e), false);
         }
         let first_run = !stock && platform::prefix_state(&g) == PrefixState::NoPrefix;
         match platform::launch(&g, &self.game_exe) {
@@ -810,7 +813,7 @@ impl App {
         let bad = log.iter().any(|l| l.starts_with('✗'));
         ui.label(egui::RichText::new(if bad { "Not everything worked" } else { "Ready to play" }).size(26.0).color(if bad { WARN } else { OK }));
         ui.add_space(6.0);
-        let play = row(ui, "▶  Play", Some(if cfg!(windows) { "from now on starting the game from Steam works the same" } else { "through Steam" }), true);
+        let play = row(ui, "▶  Play", Some(if self.proxy != Some(ProxyState::Installed) { "without mods: the loader isn't in the game folder" } else if cfg!(windows) { "from now on starting the game from Steam works the same" } else { "through Steam" }), true);
         if focus_first {
             play.request_focus();
         }
@@ -925,7 +928,7 @@ impl App {
         // 1. loader
         let had_chain = g.chain_dll().exists();
         if let Err(e) = self.proxy_installer().install(&g) {
-            return vec![format!("✗ loader: {e:#}")];
+            return vec![format!("✗ loader: {}", platform::plain(&e))];
         }
         log.push(format!("✓ mod loader installed ({})", g.d3d8_dll().display()));
         if !had_chain && g.chain_dll().exists() {

@@ -193,6 +193,7 @@ struct App {
     can_self_update: bool,      // this is the installed Linux copy
     updated: Option<String>,    // the update that restarted us: its result lines
 
+    fitted: bool,               // the window's size was checked against the screen
     booted: bool,               // first-frame bootstrap ran (load config, autodetect, fetch)
     smoke: Option<Smoke>,
     smoke_done: bool,
@@ -230,6 +231,7 @@ impl Default for App {
             fetched: None,
             can_self_update: cfg!(target_os = "linux") && platform::running_installed(),
             updated: None,
+            fitted: false,
             booted: false,
             smoke: None,
             smoke_done: false,
@@ -261,6 +263,7 @@ impl eframe::App for App {
             return;
         }
 
+        self.fit_window(ctx);
         // Drive the background source-fetch to completion (repaint while it's in flight).
         self.poll_fetch();
         if self.fetch_rx.is_some() {
@@ -400,6 +403,23 @@ fn fetch_all_sources(sources: Vec<String>) -> Vec<SourceState> {
 }
 
 impl App {
+    /// Once, when the screen's size is known: a window larger than the room between the title bar and the taskbar shrinks to it
+    /// (1080p at 150 % is only 720 points high; eframe looks at the whole monitor and leaves the title bar above its edge).
+    fn fit_window(&mut self, ctx: &egui::Context) {
+        if self.fitted || self.gm.as_ref().is_some_and(|g| g.game_mode) {
+            return;
+        }
+        let (mon, inner) = ctx.input(|i| (i.viewport().monitor_size, i.viewport().inner_rect));
+        let (Some(mon), Some(inner)) = (mon, inner) else { return };
+        self.fitted = true;
+        const FRAME: egui::Vec2 = egui::vec2(16.0, 88.0); // borders; title bar 32 + taskbar 48 + 8
+        let want = inner.size().min(mon - FRAME);
+        if want != inner.size() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(((mon.x - want.x) / 2.0).max(0.0), 0.0)));
+        }
+    }
+
     // ── startup / sources ───────────────────────────────────────────────────
     /// First-frame setup: load the persisted config, auto-detect the game dir if none is saved and
     /// load it, then kick off the background fetch of every trusted source.
@@ -1071,7 +1091,7 @@ impl App {
                 self.refresh_installed();
                 self.status = format!("installed {} v{} — {n} file(s) placed", m.id, v.version);
             }
-            Err(e) => self.status = format!("install failed: {e:#}"),
+            Err(e) => self.status = format!("install failed: {}", platform::plain(&e)),
         }
     }
 
@@ -1166,7 +1186,7 @@ impl App {
                         self.status = "proxy installed".into();
                         self.first_settings(&g);
                     }
-                    Err(e) => self.status = format!("proxy install failed: {e:#}"),
+                    Err(e) => self.status = format!("proxy install failed: {}", platform::plain(&e)),
                 }
             }
             if ui.button("Set up / repair…").on_hover_text("Loader, recommended settings and mods, in one go. Saves are never touched.").clicked() {
@@ -1174,8 +1194,8 @@ impl App {
                 gm.repair = true;
                 self.gm = Some(gm);
             }
-            if ui.button("Uninstall proxy").clicked() {
-                self.status = self.run_uninstall(false).join("  ·  ");
+            if ui.button("Uninstall…").on_hover_text("The loader alone, or everything: mods and settings too. Saves are never touched.").clicked() {
+                self.gm = Some(gamemode::Gm::new(gamemode::Screen::Uninstall, false));
             }
             if ui.button("Refresh").clicked() {
                 self.proxy = self.detect_proxy();
