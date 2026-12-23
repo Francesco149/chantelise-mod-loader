@@ -9,7 +9,9 @@
 // Low-refresh cap: when the display takes fewer than 60 frames a second, only the last tick before each vblank is
 // presented and the others' Presents are swallowed (the frame was drawn into the shim's game target; nothing in game
 // memory changes).  That Present blocks less than a tick, which retail's leftover absorbs: the sim stays at 60.
-// Upward changes (Steam's slider back to 60) are found by a probe: every 8 s a burst of Presents on every tick.
+// Other changes of the display are found by a probe (a burst of Presents on every tick) when the Presents behave differently.
+// While a loader thread runs, a Present that waited is followed by a pause (pace.c "loader threads against the vsync wait"):
+// maps load up to ten times faster.
 // Retail's loop also busy-spins the last ~3.3 ms of every tick (openrecet winmain-and-bootstrap.md §adaptive
 // sleep); powersave sleeps that out at the clock site instead (Sleep is ~0.1 ms precise under Wine).
 //

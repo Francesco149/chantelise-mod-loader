@@ -103,6 +103,18 @@ static void apply_mode(void) {
     else if (g_cap) set_cap(0, "auto: re-detect");
 }
 
+// ── loader threads against the vsync wait ──
+// DXVK holds the device lock (retail asks for D3DCREATE_MULTITHREADED) while a Present waits for its vblank, and a
+// waiter spins on it; the main thread takes it again a moment later.  A loader thread, which needs the device for every
+// texture and buffer, then starves: the Deck loaded map 9 in 0.2 s or in 3.4 s, by the phase of the tick to the vblank
+// (perf: the loader's thread 95 % in that spin).  So while one runs, a Present that waited is paid back: none for three
+// times as long.  The loading sign moves at 15 frames a second or more, the game's ticks go on.
+#define LOAD_SHARE 3.0
+static double g_load_quiet;                      // no Present before this (QPC ms)
+static int    g_win_load;                        // a loader ran in this window: it says nothing about the display
+static unsigned long long g_load_skips;
+static int loading(void) { return EN_U32(EN_LOADING) || EN_U32(EN_LOADING2); }
+
 // ── powersave: sleep out retail's busy-wait at the clock call (43k calls/s otherwise) ──
 static int clock_pre(uint32_t *regs, void *u) {
     (void)regs; (void)u;
@@ -162,16 +174,19 @@ static double cap_period(void) {
 // window end (1 s): the display's rate from the return intervals -> cap (auto: two windows in a row agree)
 static void window_end(double now) {
     double secs = (now - g_win_t0) / 1000.0;
+    int load = g_win_load;
+    g_win_load = 0;
     g_last_ticks = (int)floor(g_win_ticks / secs + 0.5);
     g_last_presents = (int)floor(g_win_presents / secs + 0.5);
     g_last_block = g_win_block / secs;
-    if (g_cap && !g_probe_left && now - g_probe_t >= 1500.0 && g_win_presents >= 10) {   // a window without a probe in it
+    if (g_cap && !load && !g_probe_left && now - g_probe_t >= 1500.0 && g_win_presents >= 10) {   // a window without a probe in it
         g_odd = (double)g_win_odd / g_win_presents;
         if (g_odd_ref < 0) g_odd_ref = g_odd;
         else if (fabs(g_odd - g_odd_ref) > 0.25 || abs(g_last_presents - g_cap) > 2) { if (++g_odd_n >= 2) g_probe_due = 1; }
         else g_odd_n = 0;
     }
     int hz = 0;
+    if (load) goto next;
     for (int i = 0; i < NB; i++)
         if (g_hist[i] >= 3) {   // the shortest interval with 3+ samples = one refresh; its mean over i-1..i+1
             double tot = 0; int n = 0;
@@ -195,6 +210,7 @@ static void window_end(double now) {
             if (g_cand_n >= 2) { set_cap(want, want ? "auto: display presents slower than 60" : "auto: display back at 60+"); g_cand = g_cand_n = 0; }
         }
     }
+next:
     memset(g_hist, 0, sizeof g_hist); memset(g_hsum, 0, sizeof g_hsum);
     g_win_t0 = now; g_win_ticks = g_win_presents = g_win_blocking = g_win_odd = 0; g_win_block = 0;
 }
@@ -209,6 +225,11 @@ int pace_skip_present(void) {
     double now = qpc_ms();
     g_win_ticks++;
     if (now - g_win_t0 >= 1000.0) window_end(now);
+    if (loading()) {
+        g_win_load = 1;
+        if (now < g_load_quiet) { g_load_skips++; return 1; }
+        return 0;
+    }
     if (!g_cap) return 0;
     double P = cap_period();
     if (!g_phase_ok) {   // no blocking Present seen yet (a fixed cap on a display that never blocks): plain cadence
@@ -246,6 +267,7 @@ int pace_skip_present(void) {
 void pace_present_done(double ms) {
     double now = qpc_ms();
     g_prev_block = ms;
+    if (ms > 1.0 && loading()) g_load_quiet = now + LOAD_SHARE * ms;
     if (g_ntr && g_tr[(g_ntr - 1) % TRN].d == 'P') g_tr[(g_ntr - 1) % TRN].block = (float)ms;
     g_win_presents++;
     g_win_block += ms;
@@ -283,7 +305,7 @@ static int l_pace(lua_State *L) {
     lua_pushstring(L, g_mode == P_AUTO ? "auto" : g_mode == P_OFF ? "off" : "fixed"); lua_setfield(L, -2, "mode");
     N("cap", g_cap); N("fixed", g_fixed); N("ticks", g_last_ticks); N("presents", g_last_presents);
     N("block_ms", g_last_block); N("display_hz", g_last_hz); N("period", g_period); N("uncaps", g_uncaps);
-    N("caps", g_caps); N("skipped", g_skipped); N("slept_ms", g_slept_ms); N("probes", g_probes); N("odd", g_odd); N("odd_ref", g_odd_ref);
+    N("caps", g_caps); N("skipped", g_skipped); N("slept_ms", g_slept_ms); N("probes", g_probes); N("load_skips", g_load_skips); N("odd", g_odd); N("odd_ref", g_odd_ref);
     lua_pushboolean(L, g_powersave); lua_setfield(L, -2, "powersave");
     lua_pushboolean(L, g_hooked); lua_setfield(L, -2, "hooked");
 #undef N
