@@ -10,7 +10,7 @@ https://github.com/Francesco149/chantelise-mod-loader/releases/latest/download/C
                                   # what makes installed Linux / Deck launchers offer the update
 
 Zip contents: chantelise-launcher.exe (launcher/, 64-bit), d3d8.dll (core/, the loader; the launchers carry it too),
-install-steamdeck.py (steamdeck/install.py), README.txt, LICENSES/.  No game files, no mods (the launcher installs
+install-steamdeck.py (steamdeck/install.py), README.txt, LICENSES/ (the loader's parts, the launcher's crates and fonts).  No game files, no mods (the launcher installs
 those from the registry).  Version = CML_ML_VERSION (core/loader_internal.h) = the launcher's (launcher/Cargo.toml),
 and the DLL carries it as `cml_loader_version=X;` (a newer loader is never replaced by an older one).
 Builds every part first (nix devshells) unless --no-build.
@@ -93,6 +93,45 @@ def no_private_paths(*files):
                 sys.exit(f"{f} names this machine: {b[max(0, at - 20):at + 100]!r}")
 
 
+def crate_licences():
+    """The notices of everything cargo links into the two launchers: one text, each licence file once with the crates that
+    carry it; and {name: path} of the licences of the fonts egui builds in."""
+    seen, texts, bare, fonts, nodes, packs = set(), {}, [], {}, {}, {}
+    for target in ("x86_64-pc-windows-gnu", "x86_64-unknown-linux-gnu"):
+        meta = json.loads(subprocess.run(["nix", "develop", ".#launcher", "--command", "cargo", "metadata", "--format-version", "1", "--locked",
+                                          "--filter-platform", target, "--manifest-path", "launcher/Cargo.toml"],
+                                         cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])
+        nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+        packs.update((p["id"], p) for p in meta["packages"])
+        todo, walked = [i for i, p in packs.items() if p["name"] == "cml-gui"], set()
+        while todo:
+            i = todo.pop()
+            if i in walked:
+                continue
+            walked.add(i); seen.add(i)
+            todo += [d["pkg"] for d in nodes[i]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+    for i in sorted(seen):
+        p = packs[i]
+        if p["name"].startswith("cml-"):
+            continue
+        d, who = os.path.dirname(p["manifest_path"]), f"{p['name']} {p['version']} ({p['license']})"
+        if p["name"] == "epaint_default_fonts":
+            fonts = {f"egui-fonts-{n}": os.path.join(d, "fonts", n) for n in sorted(os.listdir(os.path.join(d, "fonts"))) if n.endswith(".txt")}
+        files = sorted(n for n in os.listdir(d) if re.match(r"(?i)(licen[cs]e|copying|notice|unlicense)", n) and os.path.isfile(os.path.join(d, n)))
+        for n in files:
+            texts.setdefault(open(os.path.join(d, n), errors="replace").read().strip(), []).append(who)
+        if not files:
+            bare.append(f"{who}: {', '.join(p['authors']) or p['repository'] or ''}")
+    if not fonts:
+        sys.exit("egui's font licences not found (epaint_default_fonts)")
+    out = ["The Rust crates built into the Chantelise Mod Loader's launcher, and their licence files.\n"]
+    for t, who in sorted(texts.items(), key=lambda kv: kv[1]):
+        out.append("=" * 100 + "\n" + "\n".join(who) + "\n" + "-" * 100 + "\n" + t + "\n")
+    if bare:
+        out.append("=" * 100 + "\nNo licence file in the package (the licence named, as its authors publish it):\n" + "\n".join(bare) + "\n")
+    return "\n".join(out), fonts
+
+
 def version():
     core = re.search(r'CML_ML_VERSION "([^"]+)"', open(os.path.join(ROOT, "core", "loader_internal.h")).read()).group(1)
     launcher = re.search(r'^version = "([^"]+)"', open(os.path.join(ROOT, "launcher", "Cargo.toml")).read(), re.M).group(1)
@@ -150,6 +189,10 @@ def main():
     for dst, src in lic.items():
         shutil.copy(src, os.path.join(out, "LICENSES", dst)); os.chmod(os.path.join(out, "LICENSES", dst), 0o644)
     shutil.copy(os.path.join(ROOT, "launcher", "gui", "assets", "DejaVu-LICENSE.txt"), os.path.join(out, "LICENSES", "DejaVuSans.txt"))
+    text, fonts = crate_licences()
+    open(os.path.join(out, "LICENSES", "launcher-crates.txt"), "w", newline="\r\n").write(text)
+    for dst, src in fonts.items():
+        shutil.copy(src, os.path.join(out, "LICENSES", dst)); os.chmod(os.path.join(out, "LICENSES", dst), 0o644)
     no_private_paths(*(os.path.join(d, f) for d, _, fs in os.walk(out) for f in fs), LINUX)
     z = out + ".zip"
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
