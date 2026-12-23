@@ -27,8 +27,13 @@
   --ff-only NAME`; the main checkout stays on master, others may have moved it: rebase again), worktree removed.
 - Time and machine: other agents share it. No tool call or idle wait over ~4 min; long jobs detached (`/opt/src/work/tools/job run -- …`, `job wait ID`).
 
+## Piece C (camera, input): done 2026-12-23
+`core/pads.c`, `mod.input` additions, `mod.game.camera`, `mod.game.heroine`, [M] `modern-camera`. Tests `tests/pads.sh`, `tests/lua/camera.lua`; `det` notes: [M] `docs/mods/modern-camera.md`.
+Open: `modern-camera` belongs in `_default` of [M] `tools/registry/notes.json` once that file exists; the ray looks at every triangle (measure on the Deck in the largest place);
+a real DualShock and a real mouse by hand.
+
 ## Human queue
-(nothing yet)
+- Camera by hand: a DualShock without Steam Input (no spin, stick turns, plug it in while playing); mouse speed on a real mouse; stick speed; one locked boss; is "Follow Her" wanted on by default?
 
 ## Decisions (main session, 2026-12-23)
 - Most wanted by players, in order: camera; pads that spin the camera; mouse; full screen crash; defeat = back to town; money grind; unexplained rules and chest
